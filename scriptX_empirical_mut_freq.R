@@ -11,6 +11,10 @@
 #       positions with any NA dropped, seasons with <20 sequences skipped)
 #   (c) frequency of every residue (dominant and non-dominant) at each site
 #
+# REVISION: frequencies are computed on the national COMPARATOR only (all Michigan
+# sequences excluded via is_comparator()), matching site selection in create_mut_df().
+# Note: script1's getMutList() thresholds the unique-sequence measure (b), not (a).
+#
 # Inputs : haplo_stats3/H1_ALLmuts.rds, H3_ALLmuts.rds  (from script1)
 # Outputs: haplo_stats3/empirical_mut_freq/
 #            site_freqs_*.csv, mutation_freqs_*.csv, sites_above_threshold_*.csv,
@@ -20,6 +24,9 @@
 library(dplyr)
 library(tidyr)
 library(ggplot2)
+
+# is_comparator(): excludes UOM + all Michigan-state sequences (defined in functions file)
+source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/functions_pick_strains_functions.R")
 
 dataDir <- "/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/"
 outDir  <- paste0(dataDir, "empirical_mut_freq/")
@@ -84,9 +91,11 @@ siteList <- list(); mutList <- list()
 for (subtype in subtypes) {
   bigMutDF <- readRDS(paste0(dataDir, subtype, "_ALLmuts.rds"))
   for (s in seasons) {
-    d <- bigMutDF %>% filter(season == s)
+    d_all <- bigMutDF %>% filter(season == s)
+    d <- d_all[is_comparator(d_all), ]   # drop all Michigan sequences
     if (nrow(d) == 0) next
-    cat("[scriptX]", subtype, s, "| n =", nrow(d), "\n")
+    cat("[scriptX]", subtype, s, "| n comparator =", nrow(d),
+        "| Michigan excluded =", nrow(d_all) - nrow(d), "\n")
     siteList[[paste(subtype, s)]] <- site_freqs_one(d) %>%
       mutate(subtype = subtype, season = s, n_total_seq = nrow(d))
     mutList[[paste(subtype, s)]] <- mutation_freqs_one(d) %>%
@@ -197,17 +206,21 @@ revcum <- siteLong %>%
   arrange(desc(freq)) %>%
   mutate(n_sites_ge = row_number()) %>%
   ungroup()
-p2 <- ggplot(revcum, aes(freq, n_sites_ge, colour = season)) +
+p2 <- ggplot(revcum, aes(freq, n_sites_ge, colour = season, linetype = measure)) +
   geom_step() +
-  thr_lines +
+  # thresholds drawn dotted so they are not confused with the dashed unique-haplotype curves
+  geom_vline(xintercept = thresholds, linetype = "dotted", colour = "grey40", linewidth = 0.3) +
+  scale_linetype_manual(values = c("solid", "dashed")) +   # solid = all sequences; dashed = unique sequences
   scale_x_log10() +
-  facet_grid(measure ~ subtype, scales = "free_y") +
+  facet_wrap(~ subtype, scales = "free_y") +
   labs(x = "Non-dominant amino acid frequency (log scale)",
-       y = "Number of sites with frequency ≥ x",
+       y = "Number of sites with frequency \u2265 x",
+       linetype = NULL,
        title = "Figure 2. Sites captured as a function of threshold",
-       subtitle = "Dashed lines = thresholds used in script1") +
-  theme_bw()
-ggsave(paste0(outDir, "fig2_sites_vs_threshold.pdf"), p2, width = 10, height = 7)
+       subtitle = "Solid = counted across all sequences; dashed = across unique sequences (used in script1). Dotted vertical lines = thresholds") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+ggsave(paste0(outDir, "fig2_sites_vs_threshold.pdf"), p2, width = 10, height = 5.5)
 
 # 3. Residue frequencies along HA (all residues at variable sites)
 p3 <-ggplot(mutPlot, aes(site, freq, colour = residue_type)) +
@@ -239,5 +252,10 @@ p4 <- siteDF %>%
        title = "Figure 4. Sequence- vs unique-haplotype-weighted site frequency") +
   theme_bw()
 ggsave(paste0(outDir, "fig4_seq_vs_unique_freq.pdf"), p4, width = 9, height = 4.5)
+
+# ---- all figures in one PDF (one per page) ---------------------------------
+pdf(paste0(outDir, "all_figures_", Sys.Date(), ".pdf"), width = 12, height = 8, onefile = TRUE)
+for (p in list(p1, p1b, p2, p3, p4)) print(p)
+dev.off()
 
 cat("[scriptX] done. Outputs in", outDir, "\n")

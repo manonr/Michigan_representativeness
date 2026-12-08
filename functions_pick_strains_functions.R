@@ -96,7 +96,11 @@ make_mut_df <- function(dna_fasta,
 }
 
 
-fill_in_earlierHaplos<- function(df, fullHaploinfo, mySeason){
+fill_in_earlierHaplos<- function(df, fullHaploinfo, mySeason, comparatorOnly = FALSE){
+  # REVISION: comparatorOnly = TRUE restricts the national first/last detection to comparator
+  # sequences (all Michigan sequences excluded). Michigan first detection still uses UMich sequences.
+  michInfo <- fullHaploinfo
+  if (comparatorOnly) fullHaploinfo <- fullHaploinfo[is_comparator(fullHaploinfo), ]
   df$last_haplo <- NA
   if (mySeason != "2021.2022.2023.2024"){
     df$USseason_dominant <- df$firstUS_season
@@ -113,7 +117,7 @@ fill_in_earlierHaplos<- function(df, fullHaploinfo, mySeason){
     df$firstUSstrain[i] <- firstMatch$label
     df$firstState[i] <- firstMatch$state
     
-    michMatches <- fullHaploinfo%>% filter( HAH3muts==df$Haplotype[i] & UMich=="UMich") # and even if a mich match was found, we replace it with the first mich haplo EVER
+    michMatches <- michInfo%>% filter( HAH3muts==df$Haplotype[i] & UMich=="UMich") # and even if a mich match was found, we replace it with the first mich haplo EVER
     
     if(nrow(michMatches)>0){
       firstMichMatch <- michMatches[which(michMatches$date==min(michMatches$date)),][1,]
@@ -305,15 +309,28 @@ modifyMich <- function(nextstrain_epi){
   
 } 
 
+# ---- Comparator definition (revision: strict exclusion of Michigan) ----
+# The national comparator excludes ALL Michigan sequences: UOM-generated sequences
+# (UMich == "UMich") and any other sequence assigned to the state of Michigan.
+# Sequences with missing state are retained (cannot be identified as Michigan).
+# Works on tables with a `state` column (script2+) or a `location` column (raw RDS).
+is_comparator <- function(df){
+  stateCol <- if ("state" %in% names(df)) "state" else "location"
+  st <- tolower(as.character(df[[stateCol]]))
+  df$UMich == "notUOM" & !(st %in% "michigan")
+}
+
 create_mut_df <- function(USTable, threshold, mySeason){
   
   
   print(unique(USTable$season)) # check that we are now only looking at the seasons of interest
   
-  USTable_bySeason<- split.data.frame(USTable, USTable$season)
+  # REVISION: mutation sites are identified from the national comparator only
+  # (all Michigan sequences excluded), so Michigan cannot influence which sites define haplotypes.
+  # Haplotypes are still built below for every sequence, at the comparator-defined sites.
+  USTable_bySeason<- split.data.frame(USTable[is_comparator(USTable), ], USTable$season[is_comparator(USTable)])
   
   # identify high freq mutations, in each season
-  # I do think it makes sense to identify mutations using the Michigan sequences as well
   highfreqMutSites <- lapply(USTable_bySeason, function(x) {getMutList(x, "aapos", myCutoff=threshold)})
   if (length(unlist(highfreqMutSites))>0){
     ourYears <- which(as.numeric(names(highfreqMutSites))%in% mySeason)
@@ -373,8 +390,12 @@ make_haploDF <- function(haplos){
 }
 
 haploOrder <- function(USTable, inclMich=c(F, T, "only")){
+  # REVISION: for the comparator (inclMich = FALSE) the national first-detection date/state/strain
+  # are taken from comparator sequences only (all Michigan sequences excluded), so the
+  # national "clock" is not set by Michigan. For wMich / only, the full table is used as before.
+  refTable <- if (isFALSE(inclMich)) USTable[is_comparator(USTable), ] else USTable
   if(isFALSE(inclMich)){
-    haplos <- as.data.frame(sort(table(USTable$HAH3muts[USTable$UMich=="notUOM"]), decreasing = T), stringsAsFactor=F)
+    haplos <- as.data.frame(sort(table(USTable$HAH3muts[is_comparator(USTable)]), decreasing = T), stringsAsFactor=F)
     #drop haplos that have * or X
     badHaplos <- grep("\\*|X", haplos$Var1)
     if (length(badHaplos)>0) {haplos <- haplos[-badHaplos,]}
@@ -398,8 +419,8 @@ haploOrder <- function(USTable, inclMich=c(F, T, "only")){
   # sequences in Mich
   for (i in 1:nrow(haplos2)){
     # print(i)
-    firstHaplo <- USTable[which(USTable$HAH3muts==haplos2$Haplotype[i] & 
-                                  USTable$date==min(USTable$date[grep(haplos2$Haplotype[i], USTable$HAH3muts)])),][1,]
+    firstHaplo <- refTable[which(refTable$HAH3muts==haplos2$Haplotype[i] & 
+                                  refTable$date==min(refTable$date[grep(haplos2$Haplotype[i], refTable$HAH3muts)])),][1,]
     #firstMichHaplo <- michTable[which(michTable$HAH3muts==haplos2$Haplotype[i] & 
     #                                   michTable$date==min(michTable$date[grep(haplos2$Haplotype[i], michTable$HAH3muts)])),][1,]
     

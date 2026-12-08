@@ -63,7 +63,7 @@ for (subtype in subtypes){
           
           
           haploDF_wMich2 <- fill_in_earlierHaplos(haploDF_wMich, fullHaploinfo, mySeason = mySeason)
-          haploDF_noMich2 <- fill_in_earlierHaplos(haploDF_noMich, fullHaploinfo, mySeason = mySeason)
+          haploDF_noMich2 <- fill_in_earlierHaplos(haploDF_noMich, fullHaploinfo, mySeason = mySeason, comparatorOnly = TRUE)
           write.csv(haploDF_wMich2, paste0(rootDir, "haploDF_wMich_", runName,"_v2.csv"), row.names = F)
           write.csv(haploDF_noMich2, paste0(rootDir, "haploDF_noMich_", runName,"_v2.csv"), row.names = F)
         } else {
