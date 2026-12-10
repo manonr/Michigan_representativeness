@@ -210,9 +210,7 @@ names(df_auc2)[5:length(names(df_auc2))] <- paste0(names(df_auc2)[5:length(names
 
 auc_df <- merge(df_auc, df_auc2, by=c( "state", "season", "subtype", "threshold"))
 
-auc_df$nSeq.y <- NULL
-auc_df$nSeq<- auc_df$nSeq.x
-auc_df$nSeq.x <- NULL
+# nSeq comes from df_auc, since state_season_counts is now only merged once (nSeq_MichReps is the replicate version)
 
 # ---- 5) Empirical p-values: state AUC vs Michigan replicate null ----
 

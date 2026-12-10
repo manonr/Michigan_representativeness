@@ -9,8 +9,8 @@
 # Dependencies: functions_pick_strains_functions.R
 #
 # KNOWN ISSUES:
-#   - Calls entropyFct() which is commented out in functions_pick_strains_functions.R
-#     (the v5 pipeline uses shannon_entropy instead -- this script may need updating)
+#   - [FIXED] entropy was calculated per site with entropyFct(), which no longer exists; it is now
+#     calculated across haplotypes with shannon_entropy(), as in script1
 #   - plot_functions.R is sourced but no plot functions are called
 # ============================================================================
 
@@ -50,16 +50,34 @@ mySeasons <- c(2021, 2022, 2023, 2024, paste(2021:2024, collapse="-"))
 UMich_ds <- c(0.05, 0.1, 0.25, 0.5, 0.75) # proportion of sequences you want to keep
 reps <- 10
 
-resultsDF_reps <- data.frame(subtype = "H1", threshold = 0.05, mySeasons = 2021,ds = 0.5, rep=1,
-                             nSeq = 0, nMichSeq= 0,nVarSites= 0, nhighFreqSites= 0, 
-                             nHaplo_wMich = 0, nHaplo_noMich = 0, highfreqMutSites="none",
-                             UMichEntropy=0, nonMichEntropy = 0, allEntropy=0)
-i <- 0
+library(parallel)
+nCores <- max(1, detectCores()-1)
+RNGkind("L'Ecuyer-CMRG")   # so that the parallel replicates get different random numbers
+set.seed(2026)
+
+resultsList <- list()
 for (subtype in subtypes){
   #read once
   bigMutDF <- readRDS(paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/", subtype,"_ALLmuts.rds"))
   cat("[script5] ", subtype, " | loaded RDS | total:", nrow(bigMutDF),
       "| UMich:", sum(bigMutDF$UMich == "UMich"), "| notUOM:", sum(bigMutDF$UMich == "notUOM"), "\n")
+
+  # the comparator does not change when UOM is downsampled, so the high freq sites and the haplotype of
+  # every sequence are worked out once per season here. Each replicate then keeps its sampled UOM sequences
+  siteFreqs <- compute_siteFreqs(bigMutDF)
+  fullMutDF2 <- list()
+  for (threshold in thresholds){
+    for (mySeason in mySeasons){
+      if(length(strsplit(as.character(mySeason), "-")[[1]])>1){
+        mySeason <- base::strsplit(as.character(mySeason), "-")[[1]]
+      }
+      # H1 2021 only has 82 sequences, so it is left out of the pooled H1 seasons (the label stays 2021.2022.2023.2024)
+      seasonsUsed <- mySeason
+      if(subtype=="H1" & length(mySeason)>1){seasonsUsed <- seasonsUsed[seasonsUsed!="2021"]}
+      seasonMutDF <- bigMutDF %>% filter(season %in% seasonsUsed)
+      fullMutDF2[[paste(threshold, paste0(mySeason, collapse="."))]] <- create_mut_df(seasonMutDF,threshold = threshold, mySeason = seasonsUsed, siteFreqs = siteFreqs)
+    }
+  }
 
   # do the ds here, across seasons, so that we can also check across years when haplotypes are found
   for (ds in UMich_ds){
@@ -69,20 +87,17 @@ for (subtype in subtypes){
       dir.create(writeDir, recursive = T)
     }
     
-    setwd(writeDir)
-    
-    
-    for (rep in 1:reps){
-      print(rep)
-      
+    # one replicate = downsample, then all thresholds and seasons. Replicates run in parallel
+    runRep <- function(rep){
       bigMutDF_ds <- drop_michProp(bigMutDF, ds)
       cat("[script5] ", subtype, " | ds", ds, "rep", rep,
           "| after downsample | total:", nrow(bigMutDF_ds),
           "| UMich:", sum(bigMutDF_ds$UMich == "UMich"),
           "| notUOM:", sum(bigMutDF_ds$UMich == "notUOM"), "\n")
 
-      write.csv(bigMutDF_ds, paste0(subtype, "_ds_", ds, "_rep_", rep, ".csv"), row.names = F) # for using later for dectecting haplotypes in later seasons
+      write.csv(bigMutDF_ds, paste0(writeDir, subtype, "_ds_", ds, "_rep_", rep, ".csv"), row.names = F) # for using later for dectecting haplotypes in later seasons
       
+      repRows <- list()
       for (threshold in thresholds){
         for (mySeason in mySeasons){
           if(length(strsplit(as.character(mySeason), "-")[[1]])>1){
@@ -90,57 +105,56 @@ for (subtype in subtypes){
           }
           
           runName <- paste0(subtype,"_ds", ds, "_rep", rep, "_t", threshold, "_", paste0(mySeason, collapse="."))
-          print(runName)
           
-          # H1 2021 only has 82 sequences, so it is left out of the pooled H1 seasons (the label stays 2021.2022.2023.2024)
           seasonsUsed <- mySeason
           if(subtype=="H1" & length(mySeason)>1){seasonsUsed <- seasonsUsed[seasonsUsed!="2021"]}
           seasonMutDF <- bigMutDF_ds %>% filter(season %in% seasonsUsed)
           allMutatingSites <- length((getMutList(seasonMutDF, "aapos", myCutoff=1/nrow(seasonMutDF))))
-          seasonMutDF2 <- create_mut_df(seasonMutDF,threshold = threshold, mySeason = seasonsUsed)
+          
+          # sites and haplotypes from above, keeping only the sequences left after downsampling
+          seasonMutDF2 <- fullMutDF2[[paste(threshold, paste0(mySeason, collapse="."))]]
           
           if(!is.null(seasonMutDF2)){
+            seasonMutDF2 <- seasonMutDF2[seasonMutDF2$label %in% bigMutDF_ds$label,]
             cat("[script5] ", runName,
                 "| total:", nrow(seasonMutDF2),
                 "| UMich:", sum(seasonMutDF2$UMich == "UMich"),
                 "| notUOM:", sum(seasonMutDF2$UMich == "notUOM"), "\n")
-            i<- i+1
             haploDF_noMich <- haploOrder(seasonMutDF2, inclMich = F)
             haploDF_wMich <- haploOrder(seasonMutDF2, inclMich = T)
             
             write.csv(haploDF_noMich, paste0(writeDir, "haploDF_noMich_", runName,".csv"), row.names = F)
             write.csv(haploDF_wMich, paste0(writeDir, "haploDF_wMich_", runName,".csv"), row.names = F)
             
-            #entropy
-            if(length(seasonMutDF2$HAH3muts[seasonMutDF2$UMich=="UMich"])>0){
-              UMichHaplos <- do.call(rbind, strsplit(seasonMutDF2$HAH3muts[seasonMutDF2$UMich=="UMich"], ""))
-              UMichEntropy <- round(mean(apply(UMichHaplos, 2, entropyFct)),3)
+            #entropy, across haplotypes as in script1
+            # Michigan only, from the haplotype counts directly (haploOrder fails if there is only one haplotype)
+            michHaplos <- seasonMutDF2$HAH3muts[seasonMutDF2$UMich=="UMich"]
+            michHaplos <- michHaplos[!grepl("\\*|X", michHaplos)]   # same haplotypes dropped as in haploOrder
+            if(length(michHaplos)>0){
+              UMichEntropy <- round(shannon_entropy(as.numeric(table(michHaplos))),3)
             } else {
-              UMichHaplos <- 0
               UMichEntropy <- 0
             }
-            
-            
-            otherHaplos <- do.call(rbind, strsplit(seasonMutDF2$HAH3muts[seasonMutDF2$UMich=="notUOM"], ""))
-            allHaplos <- do.call(rbind, strsplit(seasonMutDF2$HAH3muts, ""))
-            
-            nonMichEntropy <- round(mean(apply(otherHaplos, 2, entropyFct)),3)
-            allEntropy <- round(mean(apply(allHaplos, 2, entropyFct)),3)
+            nonMichEntropy <- round(shannon_entropy(haploDF_noMich$Count),3)
+            allEntropy <- round(shannon_entropy(haploDF_wMich$Count),3)
             
             # stats and results table
-            resultsDF_reps[i,] <- c(subtype, threshold, paste(mySeason, collapse = "."),
-                                    ds , rep,
-                                    nrow(seasonMutDF2), nrow(seasonMutDF2[seasonMutDF2$UMich=="UMich",]),
-                                    allMutatingSites,nchar(seasonMutDF2$HAH3muts[1]),
-                                    nrow(haploDF_wMich), nrow(haploDF_noMich),
-                                    paste(seasonMutDF2$highfreqMut[1], collapse= ","),
-                                    UMichEntropy, nonMichEntropy, allEntropy)
+            repRows[[length(repRows)+1]] <- data.frame(subtype = subtype, threshold = threshold, mySeasons = paste(mySeason, collapse = "."),
+                                    ds = ds, rep = rep,
+                                    nSeq = nrow(seasonMutDF2), nMichSeq = nrow(seasonMutDF2[seasonMutDF2$UMich=="UMich",]),
+                                    nVarSites = allMutatingSites, nhighFreqSites = nchar(seasonMutDF2$HAH3muts[1]),
+                                    nHaplo_wMich = nrow(haploDF_wMich), nHaplo_noMich = nrow(haploDF_noMich),
+                                    highfreqMutSites = paste(seasonMutDF2$highfreqMut[1], collapse= ","),
+                                    UMichEntropy = UMichEntropy, nonMichEntropy = nonMichEntropy, allEntropy = allEntropy)
           }
         }
       }
+      do.call(rbind, repRows)
     }
+    resultsList[[length(resultsList)+1]] <- do.call(rbind, mclapply(1:reps, runRep, mc.cores = nCores, mc.preschedule = FALSE))
   }
 }
+resultsDF_reps <- do.call(rbind, resultsList)
 write.csv(resultsDF_reps, paste0(rootDir, "/reps/bigResultsDF_wReps_", Sys.Date(), ".csv"), row.names = F)
 
 

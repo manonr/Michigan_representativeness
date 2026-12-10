@@ -105,21 +105,17 @@ for (subtype in subtypes){
         write.csv(haploDF_noMich, paste0(writeDir, "haploDF_noMich_", runName,".csv"), row.names = F)
         write.csv(haploDF_wMich, paste0(writeDir, "haploDF_wMich_", runName,".csv"), row.names = F)
 
-        #entropy
-        if(length(seasonMutDF2$HAH3muts[seasonMutDF2$UMich=="UMich"])>0){
-          UMichHaplos <- do.call(rbind, strsplit(seasonMutDF2$HAH3muts[seasonMutDF2$UMich=="UMich"], ""))
-          UMichEntropy <- round(mean(apply(UMichHaplos, 2, entropyFct)),3)
+        #entropy, across haplotypes as in script1
+        # Michigan only, from the haplotype counts directly (haploOrder fails if there is only one haplotype)
+        michHaplos <- seasonMutDF2$HAH3muts[seasonMutDF2$UMich=="UMich"]
+        michHaplos <- michHaplos[!grepl("\\*|X", michHaplos)]   # same haplotypes dropped as in haploOrder
+        if(length(michHaplos)>0){
+          UMichEntropy <- round(shannon_entropy(as.numeric(table(michHaplos))),3)
         } else {
-          UMichHaplos <- 0
           UMichEntropy <- 0
         }
-        
-        
-        otherHaplos <- do.call(rbind, strsplit(seasonMutDF2$HAH3muts[seasonMutDF2$UMich=="notUOM"], ""))
-        allHaplos <- do.call(rbind, strsplit(seasonMutDF2$HAH3muts, ""))
-        
-        nonMichEntropy <- round(mean(apply(otherHaplos, 2, entropyFct)),3)
-        allEntropy <- round(mean(apply(allHaplos, 2, entropyFct)),3)
+        nonMichEntropy <- round(shannon_entropy(haploDF_noMich$Count),3)
+        allEntropy <- round(shannon_entropy(haploDF_wMich$Count),3)
         
         # stats and results table
         resultsDF_epi[i,] <- c(subtype, threshold, paste(mySeason, collapse = "."),

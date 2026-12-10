@@ -71,6 +71,8 @@ for (subtype in subtypes){
 
   setwd(writeDir)
   
+  siteFreqs <- compute_siteFreqs(bigMutDF, excludeMichigan = FALSE)   # site frequencies once per season, reused for every threshold
+  
   for (threshold in thresholds){
     for (mySeason in mySeasons){
       if(length(strsplit(as.character(mySeason), "-")[[1]])>1){
@@ -83,7 +85,7 @@ for (subtype in subtypes){
       if(subtype=="H1" & length(mySeason)>1){seasonsUsed <- seasonsUsed[seasonsUsed!="2021"]}
       seasonMutDF <- bigMutDF %>% filter(season %in% seasonsUsed) %>% dplyr::rename(state=location)
       allMutatingSites <- length((getMutList(seasonMutDF, "aapos", myCutoff=1/nrow(seasonMutDF))))
-      seasonMutDF2 <- create_mut_df(seasonMutDF,threshold=threshold, mySeason = seasonsUsed, excludeMichigan = FALSE) # only sites with some variatiojn are in seaosnMutDF, so need to subset to waht is available there
+      seasonMutDF2 <- create_mut_df(seasonMutDF,threshold=threshold, mySeason = seasonsUsed, excludeMichigan = FALSE, siteFreqs = siteFreqs) # only sites with some variatiojn are in seaosnMutDF, so need to subset to waht is available there
       
       if(!is.null(seasonMutDF2)){
         cat("[script7] ", subtype, " | threshold", threshold, "| season", paste(mySeason, collapse="."),
@@ -114,8 +116,6 @@ for (subtype in subtypes){
           
           
           #otherHaplos <- do.call(rbind, strsplit(seasonMutDF2$HAH3muts[seasonMutDF2$UMich=="notUOM"], ""))
-          allHaplos <- do.call(rbind, strsplit(seasonMutDF2$HAH3muts, ""))
-          
           #nonMichEntropy <- round(mean(apply(otherHaplos, 2, entropyFct)),3)
           #allEntropy <- round(mean(apply(allHaplos, 2, entropyFct)),3)
           
@@ -212,6 +212,11 @@ for (thisSubtype in subtypes){
       states <- bigResults %>%  dplyr::filter(subtype == thisSubtype, threshold == thisThreshold, mySeasons == thisSeason) %>%pull(state)
       states <- unique(states)
       
+      # same file for every state, so read once here
+      fullHaploinfo_fileName <- paste0("haplos_perSeason/",runName_short , "_haplos.csv")
+      fullHaploinfo <- read.csv(fullHaploinfo_fileName)
+      names(fullHaploinfo)[ names(fullHaploinfo)=="location"] <- "state"
+      
       for (state in states){
         
         
@@ -225,10 +230,6 @@ for (thisSubtype in subtypes){
         #update with haplos that were detected at a later date
         # identify the correct file
         # if(mySeason != "2021.2022.2023.2024"){
-        
-        fullHaploinfo_fileName <- paste0("haplos_perSeason/",runName_short , "_haplos.csv")
-        fullHaploinfo <- read.csv(fullHaploinfo_fileName)
-        names(fullHaploinfo)[ names(fullHaploinfo)=="location"] <- "state"
         
         haploDF_v2 <- fill_in_earlierHaplos_allStates(haploDF, fullHaploinfo, mySeason=thisSeason, mystate = state)
         
@@ -315,70 +316,85 @@ resultsDF_reps <- data.frame(subtype = "H1", state = "Alabama", threshold = 0.05
                              nSeq = 0, nMichSeq= 0,nVarSites= 0, nhighFreqSites= 0, 
                              nHaplo_noMich = 0, highfreqMutSites="none")
 
-i <- 0
+library(parallel)
+nCores <- max(1, detectCores()-1)
+RNGkind("L'Ecuyer-CMRG")   # so that the parallel replicates get different random numbers
+set.seed(2026)
+
+dir.create(paste0(writeDir, "/haplos_perSeason/"))
+resultsList <- list()
 for (subtype in unique(bigResults$subtype)){
   
   bigMutDF <- readRDS(paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/",  subtype,"_ALLmuts.rds"))
   
   for (threshold in unique(bigResults$threshold)){
-    for (state in unique(bigResults$state)){
+    
+    # one task = one state and one replicate. Tasks run in parallel
+    tasks <- expand.grid(state = unique(bigResults$state), rep = 1:reps, stringsAsFactors = F)
+    
+    runStateRep <- function(taskNumber){
+      state <- tasks$state[taskNumber]
+      rep <- tasks$rep[taskNumber]
       
-      for (rep in 1:reps){
+      # have to sample across all seasons, with numbers that match each season independently
+      samplingFreq <- bigResults[bigResults$subtype==subtype & bigResults$threshold==threshold & bigResults$state==state,c("mySeasons", "nStateSeq")]
+      samplingFreq <- samplingFreq[samplingFreq$mySeasons %in% 2021:2024,]
+      bigMutDF_ds <- keepMich_n(mutDF=bigMutDF, mySamplingFreq=samplingFreq)
+      cat("[script7-reps] ", subtype, " | state", state, "| rep", rep,
+          "| after downsample | total:", nrow(bigMutDF_ds),
+          "| UMich:", sum(bigMutDF_ds$UMich == "UMich"),
+          "| notUOM:", sum(bigMutDF_ds$UMich == "notUOM"), "\n")
+      
+      repRows <- list()
+      for (mySeason in unique(bigResults$mySeasons)){
         
-        # have to sample across all seasons, with numbers that match each season independently
-        samplingFreq <- bigResults[bigResults$subtype==subtype & bigResults$threshold==threshold & bigResults$state==state,c("mySeasons", "nStateSeq")]
-        print(samplingFreq)
-        samplingFreq <- samplingFreq[samplingFreq$mySeasons %in% 2021:2024,]
-        bigMutDF_ds <- keepMich_n(mutDF=bigMutDF, mySamplingFreq=samplingFreq)
-        cat("[script7-reps] ", subtype, " | state", state, "| rep", rep,
-            "| after downsample | total:", nrow(bigMutDF_ds),
-            "| UMich:", sum(bigMutDF_ds$UMich == "UMich"),
-            "| notUOM:", sum(bigMutDF_ds$UMich == "notUOM"), "\n")
-        write.csv(bigMutDF_ds, paste0("reps/",subtype, "_Mich_ds_", state, "_rep", rep, "_t", threshold,".csv"), row.names = F)
+        if(length(strsplit(as.character(mySeason), "\\.")[[1]])>1){
+          mySeason <- base::strsplit(as.character(mySeason), "\\.")[[1]]
+        }
         
-        for (mySeason in unique(bigResults$mySeasons)){
+        runName <- paste0(subtype,"_", state,
+                          "_rep", rep, "_t", threshold ,"_", paste0(mySeason, collapse="."))
+        
+        stateSeq <- samplingFreq$nStateSeq[samplingFreq$mySeasons==paste0(mySeason, collapse=".")]
+        # note in current form, I am not running stats on multi season data, only season by season
+        
+        if(length(stateSeq)>0){
           
-          if(length(strsplit(as.character(mySeason), "\\.")[[1]])>1){
-            mySeason <- base::strsplit(as.character(mySeason), "\\.")[[1]]
-          }
+          # H1 2021 only has 82 sequences, so it is left out of the pooled H1 seasons (the label stays 2021.2022.2023.2024)
+          seasonsUsed <- mySeason
+          if(subtype=="H1" & length(mySeason)>1){seasonsUsed <- seasonsUsed[seasonsUsed!="2021"]}
+          seasonMutDF <- bigMutDF_ds %>% filter(season %in% seasonsUsed)
+          allMutatingSites <- length((getMutList(seasonMutDF, "aapos", myCutoff=1/nrow(seasonMutDF))))
+          seasonMutDF2 <- create_mut_df(seasonMutDF,threshold = threshold, mySeason = seasonsUsed, excludeMichigan = FALSE)
           
-          runName <- paste0(subtype,"_", state,
-                            "_rep", rep, "_t", threshold ,"_", paste0(mySeason, collapse="."))
-          print(runName)
-          
-          stateSeq <- samplingFreq$nStateSeq[samplingFreq$mySeasons==paste0(mySeason, collapse=".")]
-          print("Note in current form, I am not running stats on multi season data, only season by season")
-          
-          if(length(stateSeq>0)){
+          if(!is.null(seasonMutDF2)){
+            haploDF_noMich <- haploOrder(seasonMutDF2, inclMich = F)
+            write.csv(haploDF_noMich, paste0(writeDir, "/haploDF_noMich_", runName,".csv"), row.names = F)
             
-            
-            # H1 2021 only has 82 sequences, so it is left out of the pooled H1 seasons (the label stays 2021.2022.2023.2024)
-            seasonsUsed <- mySeason
-            if(subtype=="H1" & length(mySeason)>1){seasonsUsed <- seasonsUsed[seasonsUsed!="2021"]}
-            seasonMutDF <- bigMutDF_ds %>% filter(season %in% seasonsUsed)
-            allMutatingSites <- length((getMutList(seasonMutDF, "aapos", myCutoff=1/nrow(seasonMutDF))))
-            seasonMutDF2 <- create_mut_df(seasonMutDF,threshold = threshold, mySeason = seasonsUsed, excludeMichigan = FALSE)
-            
-            if(!is.null(seasonMutDF2)){
-              print("c")
-              i<- i+1
-              haploDF_noMich <- haploOrder(seasonMutDF2, inclMich = F)
-              write.csv(haploDF_noMich, paste0(writeDir, "/haploDF_noMich_", runName,".csv"), row.names = F)
-              resultsDF_reps[i,] <- c(subtype, state, threshold, paste(mySeason, collapse = "."),
-                                      rep,
-                                      stateSeq , nrow(seasonMutDF2), nrow(seasonMutDF2[seasonMutDF2$UMich=="UMich",]),
-                                      allMutatingSites,nchar(seasonMutDF2$HAH3muts[1]),
-                                      nrow(haploDF_noMich),
-                                      paste(seasonMutDF2$highfreqMut[1], collapse= ","))
+            # haplotypes of every sequence (all seasons) at this season's sites, for detecting haplotypes in other seasons later
+            # done here so the big downsampled table does not have to be written to disk and read back
+            if(length(mySeason)==1){
+              highFreqSites <- as.numeric(strsplit(seasonMutDF2$highfreqMut[1], " ")[[1]])
+              mutDF <- create_mut_df_fromList(bigMutDF_ds, listMut = highFreqSites) # subset every sequence to the set of hgih freq sites
+              haplos <- mutDF[,c("label","date", "season", "UMich", "HAH3muts", "location", "highfreqMut" )]
+              write.csv(haplos, paste0(writeDir, "/haplos_perSeason/",runName,"_haplos.csv"), row.names = F)
             }
             
+            repRows[[length(repRows)+1]] <- data.frame(subtype = subtype, state = state, threshold = threshold, mySeasons = paste(mySeason, collapse = "."),
+                                                       rep = rep,
+                                                       nStateSeq = stateSeq, nSeq = nrow(seasonMutDF2), nMichSeq = nrow(seasonMutDF2[seasonMutDF2$UMich=="UMich",]),
+                                                       nVarSites = allMutatingSites, nhighFreqSites = nchar(seasonMutDF2$HAH3muts[1]),
+                                                       nHaplo_noMich = nrow(haploDF_noMich),
+                                                       highfreqMutSites = paste(seasonMutDF2$highfreqMut[1], collapse= ","))
           }
         }
       }
+      do.call(rbind, repRows)
     }
+    resultsList[[length(resultsList)+1]] <- do.call(rbind, mclapply(seq_len(nrow(tasks)), runStateRep, mc.cores = nCores))
   }
 }
-
+resultsDF_reps <- do.call(rbind, resultsList)
 write.csv(resultsDF_reps, paste0(rootDir, "/reps/bigResultsDF_wReps_", Sys.Date(), ".csv"), row.names = F)
 
 
@@ -396,41 +412,13 @@ bigResults <- bigResults[!is.na(bigResults$subtype),]
 
 subtypes <- unique(bigResults$subtype)
 thresholds <- unique(bigResults$threshold)
-states <- "Michigan"#unique(bigResults$state)
+states <- unique(bigResults$state)   # was "Michigan" only, but the AUC comparison in script8 needs the replicates for every state
 reps <- max(bigResults$rep)
 mySeasons <- 2021:2024
 
 
-for (subtype in subtypes){
-  #bigMutDF <- readRDS(paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/", subtype,"_ALLmuts.rds"))
-  dir.create("haplos_perSeason/")
-  for (state in states){
-    for (threshold in thresholds){
-      for (rep in 1:reps){
-        #grab the correct down samples data
-        
-        ds_mutDF <- read.csv(paste0(subtype, "_Mich_ds_", state, "_rep", rep, "_t", threshold,".csv"))
-        
-        
-        
-        for (mySeason in mySeasons){
-          runName <- paste0(subtype,"_", state, "_rep", rep, "_t", threshold, "_", paste0(mySeason, collapse="."))
-          print(runName)
-          
-          highFreqSites <- bigResults$highfreqMutSites[bigResults$subtype==subtype & 
-                                                         bigResults$threshold==threshold & bigResults$mySeasons==mySeason
-                                                       & bigResults$state==state & bigResults$rep==rep]
-          if(length(highFreqSites)>0){
-            highFreqSites <- as.numeric(strsplit(highFreqSites, " ")[[1]])
-            mutDF <- create_mut_df_fromList(ds_mutDF, listMut = highFreqSites) # subset every sequence to the set of hgih freq sites
-            haplos <- mutDF[,c("label","date", "season", "UMich", "HAH3muts", "location", "highfreqMut" )]
-            write.csv(haplos, paste0("haplos_perSeason/",runName,"_haplos.csv"), row.names = F)
-          }
-        }
-      }
-    }
-  }
-}
+# the haplos_perSeason files for the replicates are now written in the loop above, so the downsampled tables
+# do not have to be saved and read back in
 
 
 

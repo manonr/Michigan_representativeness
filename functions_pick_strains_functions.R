@@ -107,28 +107,23 @@ fill_in_earlierHaplos<- function(df, fullHaploinfo, mySeason, comparatorOnly = F
   } else {
     df$USseason_dominant <- mySeason
   }
-  for (i in 1:nrow(df)){
-    #print(i)
-    haploMatches <- fullHaploinfo%>% filter( HAH3muts==df$Haplotype[i])   # now for all rows, we replace first haplo with the first haplo EVER, rather than in that seaosn only
-    firstMatch <- haploMatches[which(haploMatches$date==min(haploMatches$date)),][1,]
-    
-    df$firstUS_season[i] <- season_from_single_date(firstMatch$date)
-    df$firstUSDate[i] <-firstMatch$date
-    df$firstUSstrain[i] <- firstMatch$label
-    df$firstState[i] <- firstMatch$state
-    
-    michMatches <- michInfo%>% filter( HAH3muts==df$Haplotype[i] & UMich=="UMich") # and even if a mich match was found, we replace it with the first mich haplo EVER
-    
-    if(nrow(michMatches)>0){
-      firstMichMatch <- michMatches[which(michMatches$date==min(michMatches$date)),][1,]
-      df$firstMichSeason[i] <- season_from_single_date(firstMichMatch$date)
-      df$firstMichDate[i] <-firstMichMatch$date
-      df$firstMichStrain[i] <- firstMichMatch$label
-    }     else {
-      df$firstMichSeason[i] <- NA;      df$firstMichDate[i] <-NA;      df$firstMichStrain[i] <- NA
-    }
-    df$last_haplo[i] <- max(fullHaploinfo$date[fullHaploinfo$HAH3muts==df$Haplotype[i]])
-  }
+  # now for all rows, we replace first haplo with the first haplo EVER, rather than in that season only
+  # and even if a mich match was found, we replace it with the first mich haplo EVER
+  # done for all haplotypes in one go rather than haplotype by haplotype
+  firstUS <- firstDetection(fullHaploinfo, df$Haplotype)
+  firstMich <- firstDetection(michInfo[michInfo$UMich=="UMich",], df$Haplotype)
+  iUS <- match(df$Haplotype, firstUS$HAH3muts)
+  iMich <- match(df$Haplotype, firstMich$HAH3muts)
+  
+  df$firstUS_season <- as.numeric(unlist(lapply(firstUS$date[iUS], season_from_single_date)))
+  df$firstUSDate <- firstUS$date[iUS]
+  df$firstUSstrain <- firstUS$label[iUS]
+  df$firstState <- firstUS$state[iUS]
+  # NA if the haplotype was never found in Michigan
+  df$firstMichSeason <- as.numeric(unlist(lapply(firstMich$date[iMich], season_from_single_date)))
+  df$firstMichDate <- firstMich$date[iMich]
+  df$firstMichStrain <- firstMich$label[iMich]
+  df$last_haplo <- as.vector(tapply(fullHaploinfo$date, fullHaploinfo$HAH3muts, max)[df$Haplotype])
   df$delay <- as.Date(df$firstMichDate)-as.Date(df$firstUSDate)
   df$delay[is.na(df$firstMichStrain)]<- NA
   return(df)
@@ -141,28 +136,21 @@ fill_in_earlierHaplos_allStates<- function(df, fullHaploinfo, mySeason, mystate)
   } else {
     df$USseason_dominant <- mySeason
   }
-  for (i in 1:nrow(df)){
-    #print(i)
-    haploMatches <- fullHaploinfo%>% filter( HAH3muts==df$Haplotype[i])   # now for all rows, we replace first haplo with the first haplo EVER, rather than in that seaosn only
-    firstMatch <- haploMatches[which(haploMatches$date==min(haploMatches$date)),][1,]
-    
-    df$firstUS_season[i] <- season_from_single_date(firstMatch$date)
-    df$firstUSDate[i] <-firstMatch$date
-    df$firstUSstrain[i] <- firstMatch$label
-    df$firstState[i] <- firstMatch$state
-    
-    stateMatches <- fullHaploinfo%>% dplyr::filter( HAH3muts==df$Haplotype[i] & state==mystate) # and even if a mich match was found, we replace it with the first mich haplo EVER
-    
-    if(nrow(stateMatches)>0){
-      firstStateMatch <- stateMatches[which(stateMatches$date==min(stateMatches$date)),][1,]
-      df$firstStateSeason[i] <- season_from_single_date(firstStateMatch$date)
-      df$firstStateDate[i] <-firstStateMatch$date
-      df$firstStateStrain[i] <- firstStateMatch$label
-    } else {
-      df$firstStateSeason[i] <- NA;      df$firstStateDate[i] <-NA;      df$firstStateStrain[i] <- NA
-    }
-    df$last_haplo[i] <- max(fullHaploinfo$date[fullHaploinfo$HAH3muts==df$Haplotype[i]])
-  }
+  # first haplo EVER nationally and in the state, done for all haplotypes in one go
+  firstUS <- firstDetection(fullHaploinfo, df$Haplotype)
+  firstState <- firstDetection(fullHaploinfo[fullHaploinfo$state==mystate,], df$Haplotype)
+  iUS <- match(df$Haplotype, firstUS$HAH3muts)
+  iState <- match(df$Haplotype, firstState$HAH3muts)
+  
+  df$firstUS_season <- as.numeric(unlist(lapply(firstUS$date[iUS], season_from_single_date)))
+  df$firstUSDate <- firstUS$date[iUS]
+  df$firstUSstrain <- firstUS$label[iUS]
+  df$firstState <- firstUS$state[iUS]
+  # NA if the haplotype was never found in the state
+  df$firstStateSeason <- as.numeric(unlist(lapply(firstState$date[iState], season_from_single_date)))
+  df$firstStateDate <- firstState$date[iState]
+  df$firstStateStrain <- firstState$label[iState]
+  df$last_haplo <- as.vector(tapply(fullHaploinfo$date, fullHaploinfo$HAH3muts, max)[df$Haplotype])
   df$delay <- as.Date(df$firstStateDate)-as.Date(df$firstUSDate)
   df$delay[is.na(df$firstStateStrain)]<- NA
   return(df)

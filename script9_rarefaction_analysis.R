@@ -28,7 +28,7 @@ dir.create("figures/")
 seasons <- c(2021:2024, "2021.2022.2023.2024")
 subtypes <- c("H3", "H1")
 thresholds <- c(0.05)#, 0.1, 0.01,0.005, 0.15,0.2)   # main threshold
-states <- unfactor(stateCounts_df$state)
+states <- as.character(stateCounts_df$state)   # was varhandle::unfactor, which is not loaded
 
 df <- data.frame(subtype = "H3", state = "Michigan", season = "2021", threshold=0.05, nSeq  = 0, estimateD = 0 )
 df2 <- data.frame(subtype = "H3",  season = "2021", threshold=0.05, nSeq  = 0, estimateD = 0 )
@@ -38,9 +38,6 @@ for (subtype in subtypes){
   for (threshold in thresholds){
     for (season in seasons){
       df2line <- df2line+1
-      # full_distr (all US incl. Michigan) is still needed below: state counts are obtained by subtracting the
-      # "no state" distributions from script7, which keep Michigan in the comparator.
-      full_distr<- read.csv(paste0("haploDF_wMich_", subtype,"_", threshold,"_",  season, ".csv"))
       # REVISION: the national benchmark for "sequences needed for 95% coverage" excludes ALL Michigan sequences
       national_noMich <- read.csv(paste0("haploDF_noMich_", subtype,"_", threshold,"_",  season, ".csv"))
       
@@ -56,6 +53,14 @@ for (subtype in subtypes){
       df2[df2line,] <- c(subtype, season,threshold, sum(national_noMich$Count), round(est_95$m[1]))
       
       #setwd("stateProxyAnalysis/")
+      # state counts come from script7, where Michigan is kept in the comparator and the sites are chosen
+      # with Michigan included, so they are not the same sites as script1. The haplotype of every sequence
+      # at the script7 sites is in haplos_perSeason, so the state counts are taken from there
+      seasonsInRun <- strsplit(season, "\\.")[[1]]
+      if(subtype=="H1" & length(seasonsInRun)>1){seasonsInRun <- seasonsInRun[seasonsInRun!="2021"]}
+      allHaplos7 <- read.csv(paste0("stateProxyAnalysis/haplos_perSeason/", subtype, "_stateProxyAnalysis_t", threshold, "_", season, "_haplos.csv"))
+      allHaplos7 <- allHaplos7[allHaplos7$season %in% seasonsInRun,]
+      
       for (state in states){
         print(paste(subtype, state, season, threshold))
         fileName <- paste0("stateProxyAnalysis/haploDF_", subtype, "_", state, "_stateProxyAnalysis_t", threshold, "_", season, "_v2.csv")
@@ -63,12 +68,13 @@ for (subtype in subtypes){
           dfline <- dfline+1
           state_distr <- read.csv(fileName)
           
-          full_distr <- full_distr[,1:2]
-          names(full_distr)[2] <- paste0(names(full_distr)[2], "_US")
-          state_distr <- state_distr[,1:2]
-          names(state_distr)[2] <- paste0(names(state_distr)[2], "_NoState")
-          haplo_distr <- merge(full_distr, state_distr, by="Haplotype")
-          haplo_distr$count_state <- haplo_distr$Count_US - haplo_distr$Count_NoState
+          # rest of the US (no state) from script7, plus the state's own sequences = all of the US
+          haplo_distr <- state_distr[,1:2]
+          names(haplo_distr)[2] <- "Count_NoState"
+          stateCounts <- table(allHaplos7$HAH3muts[allHaplos7$location==state])
+          haplo_distr$count_state <- as.numeric(stateCounts[haplo_distr$Haplotype])
+          haplo_distr$count_state[is.na(haplo_distr$count_state)] <- 0
+          haplo_distr$Count_US <- haplo_distr$Count_NoState + haplo_distr$count_state
           cat("[script9] ", subtype, " |", state, "| season", season,
               "| state seqs:", sum(haplo_distr$count_state),
               "| national seqs:", sum(haplo_distr$Count_US), "\n")
@@ -84,9 +90,13 @@ for (subtype in subtypes){
           #  )
           
           #ggiNEXT(out, type = 2)
-          est <- estimateD(haplo_distr$Count_US, datatype = "abundance", base = "size", level =sum(haplo_distr$count_state))
-          
-          df[dfline, ]<- c(subtype, state, season, threshold, sum(haplo_distr$count_state),est$SC[1])
+          # a state with no sequences in this season has nothing to estimate
+          if(sum(haplo_distr$count_state)>0){
+            est <- estimateD(haplo_distr$Count_US, datatype = "abundance", base = "size", level =sum(haplo_distr$count_state))
+            df[dfline, ]<- c(subtype, state, season, threshold, sum(haplo_distr$count_state),est$SC[1])
+          } else {
+            df[dfline, ]<- c(subtype, state, season, threshold, 0, NA)
+          }
           
         }
       }
