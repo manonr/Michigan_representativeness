@@ -30,7 +30,7 @@ source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/functi
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/state_analysis_functions.R")
 
 
-rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/stateProxyAnalysis/")
+rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats4/stateProxyAnalysis/")
 setwd(rootDir)
 
 all_data<- dir()[grep("haploStats_stateProxyAnalysis", dir())]
@@ -39,7 +39,7 @@ cat("[script8] state proxy data | rows:", nrow(all_data),
     "| unique states:", length(unique(all_data$thisState)),
     "| H1:", sum(all_data$subtype == "H1"), "| H3:", sum(all_data$subtype == "H3"), "\n")
 
-rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/stateProxyAnalysis/reps")
+rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats4/stateProxyAnalysis/reps")
 setwd(rootDir)
 
 all_data2<- dir()[grep("haploStats_stateProxyAnalysis_MichReps_", dir())]

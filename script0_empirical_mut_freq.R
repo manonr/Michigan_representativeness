@@ -1,5 +1,5 @@
 # ============================================================================
-# scriptX_empirical_mut_freq.R
+# script0_empirical_mut_freq.R
 # Reviewer response: quantify and plot EMPIRICAL mutation frequencies, to show
 # where the predetermined thresholds (script1) fall in the real distribution.
 #
@@ -16,7 +16,7 @@
 # Note: script1's getMutList() thresholds the unique-sequence measure (b), not (a).
 #
 # Inputs : haplo_stats3/H1_ALLmuts.rds, H3_ALLmuts.rds  (from script1)
-# Outputs: haplo_stats3/empirical_mut_freq/
+# Outputs: haplo_stats4/empirical_mut_freq/
 #            site_freqs_*.csv, mutation_freqs_*.csv, sites_above_threshold_*.csv,
 #            fig1-4_*.pdf
 # ============================================================================
@@ -29,7 +29,7 @@ library(ggplot2)
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/functions_pick_strains_functions.R")
 
 dataDir <- "/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/"
-outDir  <- paste0(dataDir, "empirical_mut_freq/")
+outDir  <- "/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats4/empirical_mut_freq/"
 dir.create(outDir, showWarnings = FALSE, recursive = TRUE)
 
 subtypes   <- c("H1", "H3")
@@ -55,12 +55,20 @@ site_freqs_one <- function(df) {
       tu <- table(u)
       1 - max(tu) / sum(tu)
     } else NA_real_
+    # frequency of the SECOND most common amino acid (0 if the site is invariant)
+    second_seq <- if (length(tb) > 1) sort(as.numeric(tb), decreasing = TRUE)[2] / length(x) else 0
+    second_unique <- if (nrow(df) >= 20 && !any(is.na(u))) {
+      tu2 <- sort(as.numeric(table(u)), decreasing = TRUE)
+      if (length(tu2) > 1) tu2[2] / sum(tu2) else 0
+    } else NA_real_
     tibble(site = as.integer(sub("aapos", "", col)),
            n_seq = length(x),
            n_aa = length(tb),
            dominant_aa = names(tb)[which.max(tb)],
            nondom_freq_seq = 1 - max(tb) / length(x),
-           nondom_freq_unique = nondom_unique)
+           nondom_freq_unique = nondom_unique,
+           second_freq_seq = second_seq,
+           second_freq_unique = second_unique)
   })
   bind_rows(site_rows)
 }
@@ -94,7 +102,7 @@ for (subtype in subtypes) {
     d_all <- bigMutDF %>% filter(season == s)
     d <- d_all[is_comparator(d_all), ]   # drop all Michigan sequences
     if (nrow(d) == 0) next
-    cat("[scriptX]", subtype, s, "| n comparator =", nrow(d),
+    cat("[script0]", subtype, s, "| n comparator =", nrow(d),
         "| Michigan excluded =", nrow(d_all) - nrow(d), "\n")
     siteList[[paste(subtype, s)]] <- site_freqs_one(d) %>%
       mutate(subtype = subtype, season = s, n_total_seq = nrow(d))
@@ -102,6 +110,16 @@ for (subtype in subtypes) {
       mutate(subtype = subtype, season = s)
   }
 }
+# pooled across all seasons, per subtype (comparator only)
+pooledList <- list()
+for (subtype in subtypes) {
+  bigMutDF <- readRDS(paste0(dataDir, subtype, "_ALLmuts.rds"))
+  dp <- bigMutDF %>% filter(season %in% seasons)
+  dp <- dp[is_comparator(dp), ]
+  pooledList[[subtype]] <- site_freqs_one(dp) %>%
+    mutate(subtype = subtype, season = "All seasons", n_total_seq = nrow(dp))
+}
+pooledDF <- bind_rows(pooledList)
 siteDF <- bind_rows(siteList)
 mutDF  <- bind_rows(mutList)
 write.csv(siteDF, paste0(outDir, "site_freqs_", Sys.Date(), ".csv"), row.names = FALSE)
@@ -140,6 +158,11 @@ siteLong <- siteDF %>%
   filter(!is.na(freq), freq > 0) %>%
   mutate(measure = factor(measure_labels[measure], levels = measure_labels),
          season = factor(season))
+
+# Set TRUE to draw threshold lines on Figures 2, 2b, 2c (set FALSE to hide)
+show_thr_lines <- TRUE
+thr_layer <- if (show_thr_lines) geom_vline(xintercept = thresholds, linetype = "dotted",
+                                            colour = "grey40", linewidth = 0.3) else NULL
 
 thr_lines <- geom_vline(xintercept = thresholds, linetype = "dashed",
                         colour = "grey40", linewidth = 0.3)
@@ -204,23 +227,98 @@ ggsave(paste0(outDir, "fig1b_residue_freq_distribution_logy.pdf"), p1b, width = 
 revcum <- siteLong %>%
   group_by(subtype, season, measure) %>%
   arrange(desc(freq)) %>%
-  mutate(n_sites_ge = row_number()) %>%
+  mutate(n_sites_ge = rank(-freq, ties.method = "max")) %>%   # ties share one count: n sites with freq >= x
   ungroup()
 p2 <- ggplot(revcum, aes(freq, n_sites_ge, colour = season, linetype = measure)) +
-  geom_step() +
-  # thresholds drawn dotted so they are not confused with the dashed unique-haplotype curves
-  geom_vline(xintercept = thresholds, linetype = "dotted", colour = "grey40", linewidth = 0.3) +
+  geom_step(direction = "vh") +
+  thr_layer +
   scale_linetype_manual(values = c("solid", "dashed")) +   # solid = all sequences; dashed = unique sequences
-  scale_x_log10() +
   facet_wrap(~ subtype, scales = "free_y") +
-  labs(x = "Non-dominant amino acid frequency (log scale)",
+  labs(x = "Non-dominant amino acid frequency",
        y = "Number of sites with frequency \u2265 x",
        linetype = NULL,
        title = "Figure 2. Sites captured as a function of threshold",
-       subtitle = "Solid = counted across all sequences; dashed = across unique sequences (used in script1). Dotted vertical lines = thresholds") +
+       subtitle = "Solid = counted across all sequences; dashed = across unique sequences (used in script1). Dotted verticals = thresholds") +
   theme_bw() +
   theme(legend.position = "bottom")
 ggsave(paste0(outDir, "fig2_sites_vs_threshold.pdf"), p2, width = 10, height = 5.5)
+
+# 2b. Side-by-side H1 / H3: positions whose SECOND most common amino acid has frequency >= x
+#     Season curves in colour, thick black line = all seasons pooled.
+#     Solid = counted across all sequences; dashed = across unique sequences (as thresholded in script1).
+#     H1 2021 (n = 82) is left out of the season curves but is in the pooled line.
+nPos <- 566
+second_labels <- c(second_freq_seq    = "All sequences",
+                   second_freq_unique = "Unique sequences (used in script1)")
+revcum_second <- bind_rows(
+    siteDF %>% filter(!(subtype == "H1" & season == 2021)) %>% mutate(season = as.character(season)),
+    pooledDF) %>%
+  select(subtype, season, site, second_freq_seq, second_freq_unique) %>%
+  pivot_longer(starts_with("second"), names_to = "measure", values_to = "freq") %>%
+  filter(!is.na(freq), freq > 0) %>%
+  mutate(measure = factor(second_labels[measure], levels = second_labels)) %>%
+  group_by(subtype, season, measure) %>%
+  arrange(desc(freq)) %>%
+  mutate(n_positions = rank(-freq, ties.method = "max"), prop_positions = n_positions / nPos) %>%
+  ungroup()
+write.csv(revcum_second, paste0(outDir, "fig2b_second_aa_curves_", Sys.Date(), ".csv"), row.names = FALSE)
+
+# table of pooled counts at each threshold, both measures
+pooledAtThr <- bind_rows(lapply(thresholds, function(th) {
+  pooledDF %>% group_by(subtype) %>%
+    summarise(`All sequences` = sum(second_freq_seq >= th, na.rm = TRUE),
+              `Unique sequences` = sum(second_freq_unique >= th, na.rm = TRUE), .groups = "drop") %>%
+    mutate(threshold = th)
+}))
+print(pooledAtThr %>% arrange(subtype, desc(threshold)))
+write.csv(pooledAtThr, paste0(outDir, "fig2b_pooled_at_thresholds_", Sys.Date(), ".csv"), row.names = FALSE)
+
+plot_second <- function(ycol, ylab, ttl) {
+  d <- revcum_second %>% mutate(is_pooled = season == "All seasons")
+  ggplot(d, aes(freq, .data[[ycol]], colour = season, linetype = measure,
+                group = interaction(season, measure))) +
+    thr_layer +
+    geom_step(data = filter(d, !is_pooled), linewidth = 0.6, direction = "vh") +
+    geom_step(data = filter(d, is_pooled), linewidth = 1.3, direction = "vh") +
+    scale_colour_manual(values = c(`2021` = "#E69F00", `2022` = "#56B4E9", `2023` = "#009E73",
+                                   `2024` = "#CC79A7", `All seasons` = "black")) +
+    scale_linetype_manual(values = c("solid", "dashed")) +
+    scale_y_log10() +
+    facet_wrap(~ subtype) +
+    labs(x = "Frequency of second most common amino acid", y = ylab,
+         colour = NULL, linetype = NULL, title = ttl,
+         subtitle = "Coloured = seasons; thick black = pooled. Solid = all sequences; dashed = unique sequences. Dotted verticals = thresholds. H1 2021 omitted from season curves.") +
+    theme_bw() + theme(legend.position = "bottom", legend.box = "vertical") +
+    guides(linetype = guide_legend(override.aes = list(colour = "black")))
+}
+p2b <- plot_second("prop_positions",
+                   paste0("Proportion of the ", nPos, " positions with second amino acid \u2265 x (log scale)"),
+                   "Figure 2b. Proportion of HA positions with a second amino acid at frequency \u2265 x")
+p2c <- plot_second("n_positions",
+                   "Number of positions with second amino acid \u2265 x (log scale)",
+                   "Figure 2c. Number of HA positions with a second amino acid at frequency \u2265 x")
+ggsave(paste0(outDir, "fig2b_prop_positions_second_aa.pdf"), p2b, width = 11, height = 5.5)
+ggsave(paste0(outDir, "fig2c_n_positions_second_aa.pdf"),    p2c, width = 11, height = 5.5)
+
+# 2c (slide version): bigger text, no title/subtitle, one-line legend with clear solid/dashed keys
+p2c_ppt <- p2c +
+  labs(title = NULL, subtitle = NULL,
+       y = "Number of positions with\nsecond amino acid \u2265 x (log scale)") +   # two-line y label
+  scale_linetype_manual(values = c("solid", "dashed"),
+                        labels = c("All sequences", "Unique sequences")) +
+  theme_bw(base_size = 22) +
+  theme(legend.position = "bottom",
+        legend.box = "vertical",              # seasons on one line, line types on the next
+        legend.box.just = "center",
+        legend.key.width = unit(2.2, "cm"),   # long keys so the dashes are clearly visible
+        legend.text = element_text(size = 18),
+        legend.spacing.x = unit(0.8, "cm"),
+        strip.text = element_text(size = 22, face = "bold"),
+        panel.grid.minor = element_blank()) +
+  guides(colour   = guide_legend(order = 1, nrow = 1, override.aes = list(linewidth = 1.5, linetype = "solid")),
+         linetype = guide_legend(order = 2, nrow = 1, override.aes = list(colour = "black", linewidth = 1.5)))
+ggsave(paste0(outDir, "fig2c_n_positions_second_aa_ppt.pdf"), p2c_ppt, width = 13.33, height = 7.5)
+ggsave(paste0(outDir, "fig2c_n_positions_second_aa_ppt.png"), p2c_ppt, width = 13.33, height = 7.5, dpi = 300)
 
 # 3. Residue frequencies along HA (all residues at variable sites)
 p3 <-ggplot(mutPlot, aes(site, freq, colour = residue_type)) +
@@ -255,7 +353,7 @@ ggsave(paste0(outDir, "fig4_seq_vs_unique_freq.pdf"), p4, width = 9, height = 4.
 
 # ---- all figures in one PDF (one per page) ---------------------------------
 pdf(paste0(outDir, "all_figures_", Sys.Date(), ".pdf"), width = 12, height = 8, onefile = TRUE)
-for (p in list(p1, p1b, p2, p3, p4)) print(p)
+for (p in list(p1, p1b, p2, p2b, p2c, p3, p4)) print(p)
 dev.off()
 
-cat("[scriptX] done. Outputs in", outDir, "\n")
+cat("[script0] done. Outputs in", outDir, "\n")

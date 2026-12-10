@@ -33,7 +33,7 @@ library(readr)
 library(MMWRweek)
 
 
-rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/")
+rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats4/")
 setwd(rootDir)
 dir.create("reps/")
 
@@ -43,7 +43,7 @@ source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/plot_f
 
 
 subtypes <- c("H1", "H3")
-thresholds <- c( 0.1)#0.05, 0.1, 0.2)
+thresholds <- c(0.05)#, 0.1, 0.2)   # main threshold
 mySeasons <- c(2021, 2022, 2023, 2024, paste(2021:2024, collapse="-"))
 
 
@@ -92,9 +92,12 @@ for (subtype in subtypes){
           runName <- paste0(subtype,"_ds", ds, "_rep", rep, "_t", threshold, "_", paste0(mySeason, collapse="."))
           print(runName)
           
-          seasonMutDF <- bigMutDF_ds %>% filter(season %in% mySeason)
+          # H1 2021 only has 82 sequences, so it is left out of the pooled H1 seasons (the label stays 2021.2022.2023.2024)
+          seasonsUsed <- mySeason
+          if(subtype=="H1" & length(mySeason)>1){seasonsUsed <- seasonsUsed[seasonsUsed!="2021"]}
+          seasonMutDF <- bigMutDF_ds %>% filter(season %in% seasonsUsed)
           allMutatingSites <- length((getMutList(seasonMutDF, "aapos", myCutoff=1/nrow(seasonMutDF))))
-          seasonMutDF2 <- create_mut_df(seasonMutDF,threshold = threshold, mySeason = mySeason)
+          seasonMutDF2 <- create_mut_df(seasonMutDF,threshold = threshold, mySeason = seasonsUsed)
           
           if(!is.null(seasonMutDF2)){
             cat("[script5] ", runName,
@@ -149,7 +152,7 @@ write.csv(resultsDF_reps, paste0(rootDir, "/reps/bigResultsDF_wReps_", Sys.Date(
 ##############
 
 
-rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/reps")
+rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats4/reps")
 setwd(rootDir)
 
 
@@ -203,7 +206,7 @@ for (subtype in subtypes){
 
 
 
-rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/reps/")
+rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats4/reps/")
 setwd(rootDir)
 
 
@@ -240,7 +243,7 @@ for (subtype in subtypes){
             fullHaploinfo <- read.csv(fullHaploinfo_fileName)
             
             haploDF_wMich2 <- fill_in_earlierHaplos(haploDF_wMich, fullHaploinfo, mySeason = mySeason)
-            haploDF_noMich2 <- fill_in_earlierHaplos(haploDF_noMich, fullHaploinfo, mySeason = mySeason)
+            haploDF_noMich2 <- fill_in_earlierHaplos(haploDF_noMich, fullHaploinfo, mySeason = mySeason, comparatorOnly = TRUE)
             write.csv(haploDF_noMich2, paste0(rootDir, "michDownsample", ds, "/haploDF_noMich_", runName,"_v2.csv"), row.names = F)
             write.csv(haploDF_wMich2, paste0(rootDir, "michDownsample", ds, "/haploDF_wMich_", runName,"_v2.csv"), row.names = F)
           } else {
@@ -271,7 +274,7 @@ write.csv(haploStatsDF, paste0(rootDir, "bigHaploStatsDF_wReps_", Sys.Date(), ".
 
 
 
-rootDir <- "/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats3/reps"
+rootDir <- "/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats4/reps"
 setwd(rootDir)
 
 myFiles <- list.files(pattern = "haploDF_noMich.*_v2", recursive = TRUE)

@@ -14,11 +14,12 @@ library(dplyr)
 library(readr)
 library(purrr)
 library(stringr)
+library(tidyverse)
 
 # -----------------------------
 # EXECUTION
 # -----------------------------
-rootDir <- "/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats3"
+rootDir <- "/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats4"
 
 # source your helper functions
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/plot_functions.R")
@@ -28,8 +29,8 @@ source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/regres
 
 pattern_main = "haploDF_noMich"
 pattern_version = "_v2"
-out_dir_figs   = "../figures"
-out_dir_models = "../detectionDelay_regModels"
+out_dir_figs   = "figures"
+out_dir_models = "detectionDelay_regModels"
 
 setwd(rootDir)
 ensure_dirs(c(out_dir_models, out_dir_figs))
@@ -121,7 +122,7 @@ for (thr in thresholds) {
 
 
 combine_model_csvs <- function(
-    folder = "/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/detectionDelay_regModels",
+    folder = "/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats4/detectionDelay_regModels",
     out_file = file.path(folder, "ALL_detected_delay_models_combined.csv")
 ) {
   

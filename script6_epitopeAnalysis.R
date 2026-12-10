@@ -69,7 +69,7 @@ for (subtype in subtypes){
   cat("[script6] ", subtype, " | loaded RDS | total:", nrow(bigMutDF),
       "| UMich:", sum(bigMutDF$UMich == "UMich"), "| notUOM:", sum(bigMutDF$UMich == "notUOM"), "\n")
 
-  writeDir <- paste0(rootDir, "haplo_stats3/epitopeAnalysis/")
+  writeDir <- paste0(rootDir, "haplo_stats4/epitopeAnalysis/")
   if(!dir.exists(writeDir)){ #claude-fixed-error: was !exists() which checks R variables, not filesystem
     dir.create(writeDir)
   }
@@ -85,7 +85,10 @@ for (subtype in subtypes){
       runName <- paste0(subtype,"_epitopeAnalysis_t", threshold, "_", paste0(mySeason, collapse="."))
       print(runName)
       
-      seasonMutDF <- bigMutDF %>% filter(season %in% mySeason)
+      # H1 2021 only has 82 sequences, so it is left out of the pooled H1 seasons (the label stays 2021.2022.2023.2024)
+      seasonsUsed <- mySeason
+      if(subtype=="H1" & length(mySeason)>1){seasonsUsed <- seasonsUsed[seasonsUsed!="2021"]}
+      seasonMutDF <- bigMutDF %>% filter(season %in% seasonsUsed)
       epiSiteList<- epitopeSiteList(subtype)
       
       seasonMutDF2 <- create_mut_df_fromList(seasonMutDF,epiSiteList[paste0("aapos", epiSiteList) %in% names(seasonMutDF)]) # only sites with some variatiojn are in seaosnMutDF, so need to subset to waht is available there
@@ -130,7 +133,7 @@ for (subtype in subtypes){
   }
 }
 
-write.csv(resultsDF_epi, paste0(rootDir, "haplo_stats3/epitopeAnalysis/bigResultsDF_wEpitopes_", Sys.Date(), ".csv"), row.names = F)
+write.csv(resultsDF_epi, paste0(rootDir, "haplo_stats4/epitopeAnalysis/bigResultsDF_wEpitopes_", Sys.Date(), ".csv"), row.names = F)
 
 
 
@@ -141,7 +144,7 @@ write.csv(resultsDF_epi, paste0(rootDir, "haplo_stats3/epitopeAnalysis/bigResult
 ##############
 
 
-rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/epitopeAnalysis/")
+rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats4/epitopeAnalysis/")
 setwd(rootDir)
 
 
@@ -186,7 +189,7 @@ for (subtype in subtypes){
 
 
 
-rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/epitopeAnalysis/")
+rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats4/epitopeAnalysis/")
 setwd(rootDir)
 
 mySeasons <- unique(bigResults$mySeasons)
@@ -220,7 +223,7 @@ for (subtype in subtypes){
         fullHaploinfo <- read.csv(fullHaploinfo_fileName)
         
         haploDF_wMich2 <- fill_in_earlierHaplos(haploDF_wMich, fullHaploinfo, mySeason=mySeason)
-        haploDF_noMich2 <- fill_in_earlierHaplos(haploDF_noMich, fullHaploinfo, mySeason=mySeason)
+        haploDF_noMich2 <- fill_in_earlierHaplos(haploDF_noMich, fullHaploinfo, mySeason=mySeason, comparatorOnly = TRUE)
 
        
      # } else {
@@ -253,7 +256,7 @@ write.csv(haploStatsDF, paste0(rootDir, "bigHaploStatsDF_wEpitopes_", Sys.Date()
 
 
 
-rootDir <- "/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats3/epitopeAnalysis/"
+rootDir <- "/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats4/epitopeAnalysis/"
 setwd(rootDir)
 
 myFiles <- list.files(pattern = "haploDF_noMich.*_v2", recursive = TRUE)

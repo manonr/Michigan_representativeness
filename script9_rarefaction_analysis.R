@@ -21,34 +21,39 @@ library(ggplot2)
 
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/state_analysis_functions.R")
 
-setwd("/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats3")
+setwd("/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats4")
+dir.create("figures/")
 
 
 seasons <- c(2021:2024, "2021.2022.2023.2024")
 subtypes <- c("H3", "H1")
-thresholds <- c(0.1)#, 0.01,0.005, 0.05, 0.15,0.2)
+thresholds <- c(0.05)#, 0.1, 0.01,0.005, 0.15,0.2)   # main threshold
 states <- unfactor(stateCounts_df$state)
 
-df <- data.frame(subtype = "H3", state = "Michigan", season = "2021", threshold=0.1, nSeq  = 0, estimateD = 0 )
-df2 <- data.frame(subtype = "H3",  season = "2021", threshold=0.1, nSeq  = 0, estimateD = 0 )
+df <- data.frame(subtype = "H3", state = "Michigan", season = "2021", threshold=0.05, nSeq  = 0, estimateD = 0 )
+df2 <- data.frame(subtype = "H3",  season = "2021", threshold=0.05, nSeq  = 0, estimateD = 0 )
 dfline <- 0 
 df2line <- 0 
 for (subtype in subtypes){
   for (threshold in thresholds){
     for (season in seasons){
       df2line <- df2line+1
+      # full_distr (all US incl. Michigan) is still needed below: state counts are obtained by subtracting the
+      # "no state" distributions from script7, which keep Michigan in the comparator.
       full_distr<- read.csv(paste0("haploDF_wMich_", subtype,"_", threshold,"_",  season, ".csv"))
+      # REVISION: the national benchmark for "sequences needed for 95% coverage" excludes ALL Michigan sequences
+      national_noMich <- read.csv(paste0("haploDF_noMich_", subtype,"_", threshold,"_",  season, ".csv"))
       
       est_95 <- estimateD(
-        full_distr$Count,
+        national_noMich$Count,
         datatype = "abundance",
         base = "coverage",
         level = 0.95
       )  
       
       cat("[script9] ", subtype, " | season", season, "| threshold", threshold,
-          "| national haplos:", nrow(full_distr), "| national seqs:", sum(full_distr$Count), "\n")
-      df2[df2line,] <- c(subtype, season,threshold, sum(full_distr$Count), round(est_95$m[1]))
+          "| national (no Michigan) haplos:", nrow(national_noMich), "| national seqs:", sum(national_noMich$Count), "\n")
+      df2[df2line,] <- c(subtype, season,threshold, sum(national_noMich$Count), round(est_95$m[1]))
       
       #setwd("stateProxyAnalysis/")
       for (state in states){
@@ -175,7 +180,7 @@ p1 <- ggplot(df1, aes(x = nSeq, y = estimateD)) +
 
 p1
 
-ggsave("../figures/SupFig2_Rarefaction_fig_states.jpg",p1, height=6, width=7)
+ggsave("figures/SupFig2_Rarefaction_fig_states.jpg",p1, height=6, width=7)
 
 
 
@@ -202,9 +207,9 @@ df_wide <- df1 %>%
 
 df_wide
 
-write.csv(df_wide, "../figures/TableS2_estimateD_perSeasonSubtypeState2.csv", row.names = F)
+write.csv(df_wide, "figures/TableS2_estimateD_perSeasonSubtypeState2.csv", row.names = F)
 
-write.csv(df2, "../figures/TableS3_nSeq_for95pGD.csv", row.names = F)
+write.csv(df2, "figures/TableS3_nSeq_for95pGD.csv", row.names = F)
 
 
 

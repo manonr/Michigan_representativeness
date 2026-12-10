@@ -19,7 +19,7 @@ source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/functi
 
 
 # haplotype stats
-rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/")
+rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats4/")
 setwd(rootDir)
 
 

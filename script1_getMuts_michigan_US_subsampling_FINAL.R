@@ -37,6 +37,7 @@ library(readr)
 
 rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/")
 setwd(rootDir)
+dir.create("haplo_stats4/")   # all outputs go here; ALLmuts.rds inputs are still read from haplo_stats3
 
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/functions_pick_strains_functions.R")
 
@@ -66,6 +67,10 @@ for (subtype in subtypes){
   cat("[script1] ", subtype, " | loaded RDS | total:", nrow(bigMutDF),
       "| UMich:", sum(bigMutDF$UMich == "UMich"), "| notUOM:", sum(bigMutDF$UMich == "notUOM"), "\n")
 
+  # site frequencies computed ONCE per season (comparator only), reused for every threshold
+  siteFreqs <- compute_siteFreqs(bigMutDF)
+  varSitesCache <- list()   # nVarSites does not depend on the threshold
+  
   for (threshold in thresholds){
     for (mySeason in mySeasons){
       print(paste(subtype, threshold, mySeason))
@@ -74,12 +79,19 @@ for (subtype in subtypes){
       }
       
       # read RDS
-      seasonMutDF <- bigMutDF %>% filter(season %in% mySeason)
-      allMutatingSites <- length((getMutList(seasonMutDF, "aapos", myCutoff=1/nrow(seasonMutDF))))
+      # H1 2021 only has 82 sequences, so it is left out of the pooled H1 seasons (the label stays 2021.2022.2023.2024)
+      seasonsUsed <- mySeason
+      if(subtype=="H1" & length(mySeason)>1){seasonsUsed <- seasonsUsed[seasonsUsed!="2021"]}
+      seasonMutDF <- bigMutDF %>% filter(season %in% seasonsUsed)
+      seasonKey <- paste(mySeason, collapse = ".")
+      if(is.null(varSitesCache[[seasonKey]])){
+        varSitesCache[[seasonKey]] <- length(getMutList(seasonMutDF, "aapos", myCutoff=1/nrow(seasonMutDF)))
+      }
+      allMutatingSites <- varSitesCache[[seasonKey]]
      
       runName <- paste(subtype, threshold, paste(mySeason, collapse = "."), sep="_")
       
-      seasonMutDF2 <- create_mut_df(seasonMutDF,threshold = threshold, mySeason = mySeason)
+      seasonMutDF2 <- create_mut_df(seasonMutDF,threshold = threshold, mySeason = seasonsUsed, siteFreqs = siteFreqs)
      
       
       if(!is.null(seasonMutDF2)){
@@ -91,8 +103,8 @@ for (subtype in subtypes){
         haploDF_noMich <- haploOrder(seasonMutDF2, inclMich = F)
         haploDF_wMich <- haploOrder(seasonMutDF2, inclMich = T)
         haploDF_MichOnly <- haploOrder(seasonMutDF2, inclMich = "only")
-        write.csv(haploDF_noMich, paste0(rootDir, "haplo_stats3/haploDF_noMich_", runName,".csv"), row.names = F)
-        write.csv(haploDF_wMich, paste0(rootDir, "haplo_stats3/haploDF_wMich_", runName,".csv"), row.names = F)
+        write.csv(haploDF_noMich, paste0(rootDir, "haplo_stats4/haploDF_noMich_", runName,".csv"), row.names = F)
+        write.csv(haploDF_wMich, paste0(rootDir, "haplo_stats4/haploDF_wMich_", runName,".csv"), row.names = F)
         
         #entropy
         UMichEntropy <- round(shannon_entropy(haploDF_MichOnly$Count),3)
@@ -112,5 +124,5 @@ for (subtype in subtypes){
   }
 }
 resultsDF <- resultsDF[!is.na(resultsDF$subtype),]
-write.csv(resultsDF, paste0(rootDir, "haplo_stats3/bigResultsDF_", Sys.Date(), ".csv"), row.names = F)
+write.csv(resultsDF, paste0(rootDir, "haplo_stats4/bigResultsDF_", Sys.Date(), ".csv"), row.names = F)
 

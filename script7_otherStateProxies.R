@@ -35,7 +35,7 @@ library(purrr)
 library(pracma) 
 
 
-rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/")
+rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats4/")
 setwd(rootDir)
 
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/functions_pick_strains_functions.R")
@@ -45,7 +45,7 @@ source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/state_
 
 
 subtypes <- c("H1", "H3")
-thresholds <- c( 0.1)#, 0.05, 0.1, 0.2)
+thresholds <- c(0.05)#, 0.1, 0.2)   # main threshold
 mySeasons <- c(2021, 2022, 2023, 2024, paste(2021:2024, collapse="-"))
 
 writeDir <- paste0(rootDir, "stateProxyAnalysis/")
@@ -78,9 +78,12 @@ for (subtype in subtypes){
       }
       
       
-      seasonMutDF <- bigMutDF %>% filter(season %in% mySeason) %>% dplyr::rename(state=location)
+      # H1 2021 only has 82 sequences, so it is left out of the pooled H1 seasons (the label stays 2021.2022.2023.2024)
+      seasonsUsed <- mySeason
+      if(subtype=="H1" & length(mySeason)>1){seasonsUsed <- seasonsUsed[seasonsUsed!="2021"]}
+      seasonMutDF <- bigMutDF %>% filter(season %in% seasonsUsed) %>% dplyr::rename(state=location)
       allMutatingSites <- length((getMutList(seasonMutDF, "aapos", myCutoff=1/nrow(seasonMutDF))))
-      seasonMutDF2 <- create_mut_df(seasonMutDF,threshold=threshold, mySeason=mySeason) # only sites with some variatiojn are in seaosnMutDF, so need to subset to waht is available there
+      seasonMutDF2 <- create_mut_df(seasonMutDF,threshold=threshold, mySeason = seasonsUsed, excludeMichigan = FALSE) # only sites with some variatiojn are in seaosnMutDF, so need to subset to waht is available there
       
       if(!is.null(seasonMutDF2)){
         cat("[script7] ", subtype, " | threshold", threshold, "| season", paste(mySeason, collapse="."),
@@ -140,7 +143,7 @@ write.csv(resultsDF_epi, paste0(writeDir, "bigResultsDF_stateProxyAnalysis_", Sy
 ##############
 
 
-rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/stateProxyAnalysis/")
+rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats4/stateProxyAnalysis/")
 setwd(rootDir)
 
 
@@ -185,7 +188,7 @@ for (subtype in subtypes){
 
 
 
-rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/stateProxyAnalysis/")
+rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats4/stateProxyAnalysis/")
 
 setwd(rootDir)
 
@@ -254,7 +257,7 @@ write.csv(haploStatsDF, paste0(rootDir, "bigHaploStatsDF_stateProxyAnalysis_", S
 
 
 
-rootDir <- "/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats3/stateProxyAnalysis/"
+rootDir <- "/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats4/stateProxyAnalysis/"
 setwd(rootDir)
 
 myFiles <- list.files(pattern = "haploDF.*_v2", recursive = TRUE)
@@ -293,7 +296,7 @@ write.csv(all_data, paste0(rootDir, "/haploStats_stateProxyAnalysis_", Sys.Date(
 
 reps <- 10
 
-rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/stateProxyAnalysis/")
+rootDir <- paste0("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats4/stateProxyAnalysis/")
 setwd(rootDir)
 
 writeDir <- paste0(rootDir, "reps")
@@ -349,9 +352,12 @@ for (subtype in unique(bigResults$subtype)){
           if(length(stateSeq>0)){
             
             
-            seasonMutDF <- bigMutDF_ds %>% filter(season %in% mySeason)
+            # H1 2021 only has 82 sequences, so it is left out of the pooled H1 seasons (the label stays 2021.2022.2023.2024)
+            seasonsUsed <- mySeason
+            if(subtype=="H1" & length(mySeason)>1){seasonsUsed <- seasonsUsed[seasonsUsed!="2021"]}
+            seasonMutDF <- bigMutDF_ds %>% filter(season %in% seasonsUsed)
             allMutatingSites <- length((getMutList(seasonMutDF, "aapos", myCutoff=1/nrow(seasonMutDF))))
-            seasonMutDF2 <- create_mut_df(seasonMutDF,threshold = threshold, mySeason = mySeason)
+            seasonMutDF2 <- create_mut_df(seasonMutDF,threshold = threshold, mySeason = seasonsUsed, excludeMichigan = FALSE)
             
             if(!is.null(seasonMutDF2)){
               print("c")

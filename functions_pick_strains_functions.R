@@ -100,7 +100,7 @@ fill_in_earlierHaplos<- function(df, fullHaploinfo, mySeason, comparatorOnly = F
   # REVISION: comparatorOnly = TRUE restricts the national first/last detection to comparator
   # sequences (all Michigan sequences excluded). Michigan first detection still uses UMich sequences.
   michInfo <- fullHaploinfo
-  if (comparatorOnly) fullHaploinfo <- fullHaploinfo[is_comparator(fullHaploinfo), ]
+  if(comparatorOnly){fullHaploinfo <- fullHaploinfo[is_comparator(fullHaploinfo),]}
   df$last_haplo <- NA
   if (mySeason != "2021.2022.2023.2024"){
     df$USseason_dominant <- df$firstUS_season
@@ -183,44 +183,47 @@ season_from_single_date <- function(date1){
     return(NA)}
 }
 
+# non-dominant frequency (1 - freq of the most common aa) at every site, across UNIQUE sequences
+# sites with any NA are dropped, and NULL is returned if there are fewer than 20 sequences
+# if two aas tie for most common, one is dominant and the other counts as non-dominant
+getSiteNonDomFreq <- function(aa_df, colname="aapos"){
+  if(nrow(aa_df)<20){return(NULL)}
+  aapos_cols <- grep(colname, names(aa_df), value = TRUE)
+  cols_with_na <- aapos_cols[colSums(is.na(aa_df[aapos_cols])) > 0]
+  keepCols <- aapos_cols[!aapos_cols %in% cols_with_na]
+  unique_haplo1 <- aa_df[!duplicated(aa_df$aa), keepCols, drop=F] # these are the unique sequences
+  siteFreqs <- sapply(keepCols, function(myCol){
+    myaaprops <- table(unique_haplo1[,myCol])
+    1 - max(myaaprops)/sum(myaaprops)
+  })
+  names(siteFreqs) <- gsub(colname, "", keepCols)
+  return(siteFreqs)
+}
+
 getMutList <- function(aa_df, colname = "aapos", myCutoff=0.05){
   # need to put in an exception, if I have fewer than 100 sequences, .. use a hgiher threshold?
   print(unique(aa_df$season))
   
-  aapos_cols <- grep("aapos", names(aa_df), value = TRUE)
-  cols_with_na <- aapos_cols[colSums(is.na(aa_df[aapos_cols])) > 0]
-  aa_df <- aa_df[, !names(aa_df) %in% cols_with_na]
-  
   if(nrow(aa_df)>=20){   # else take no sites
-    
-    unique_haplo1<- aa_df[!duplicated(aa_df$aa),] # these are the unique sequences
-    
-    #if(nrow(unique_haplo1)<50){
-    # myCutoff <- 0.3
-    #  print("fewer than 50 unique haplotypes")
-    #} else {
-    #  myCutoff <- 0.1
-    #  print(" 50 or more unique haplotypes")
-    #}
-    
-    highfreqMutSites <- c()
-    for (myCol in names(unique_haplo1)[grep(colname, names(unique_haplo1))]){
-      #print(myCol)
-      myaaprops <- table((unique_haplo1[,myCol]))
-      otherProps <- sum(myaaprops[-unname(which(myaaprops==max(myaaprops)))])/sum(myaaprops)
-      if (otherProps>myCutoff){
-        highfreqMutSites <- c(highfreqMutSites, myCol)
-        #print(myaaprops)
-        #} else if(length(myaaprops)>3 &length(which(as.numeric(myaaprops)>0.05))==1){
-        # print(myaaprops)
-      }
-      
-    }
-    highfreqMutSites <- as.numeric(gsub(colname, "", highfreqMutSites))
+    siteFreqs <- getSiteNonDomFreq(aa_df, colname)
+    highfreqMutSites <- as.numeric(names(siteFreqs)[siteFreqs>myCutoff])
     return(highfreqMutSites)
   }  else {
     print("too few sequences to estimate high frequency mutation sites")
   }
+}
+
+# site frequencies once per season, so that every threshold can reuse them in create_mut_df
+compute_siteFreqs <- function(USTable, excludeMichigan=T){
+  siteKeep <- if(excludeMichigan){is_comparator(USTable)} else {rep(T, nrow(USTable))}
+  USTable <- USTable[siteKeep,]
+  lapply(split.data.frame(USTable, USTable$season), getSiteNonDomFreq)
+}
+
+# paste the aas at the high freq sites into one haplotype per sequence
+paste_haplotypes <- function(df, cols){
+  if(length(cols)==0){return(rep("", nrow(df)))}
+  do.call(paste0, unname(as.list(df[cols])))
 }
 
 getMutCounts <- function(aa_df, colname = "aapos", listSites=c(10,20)){
@@ -315,12 +318,12 @@ modifyMich <- function(nextstrain_epi){
 # Sequences with missing state are retained (cannot be identified as Michigan).
 # Works on tables with a `state` column (script2+) or a `location` column (raw RDS).
 is_comparator <- function(df){
-  stateCol <- if ("state" %in% names(df)) "state" else "location"
-  st <- tolower(as.character(df[[stateCol]]))
-  df$UMich == "notUOM" & !(st %in% "michigan")
+  stateCol <- if("state" %in% names(df)){"state"} else {"location"}
+  myState <- tolower(as.character(df[[stateCol]]))
+  df$UMich=="notUOM" & !(myState %in% "michigan")
 }
 
-create_mut_df <- function(USTable, threshold, mySeason){
+create_mut_df <- function(USTable, threshold, mySeason, excludeMichigan = TRUE, siteFreqs = NULL){
   
   
   print(unique(USTable$season)) # check that we are now only looking at the seasons of interest
@@ -328,10 +331,16 @@ create_mut_df <- function(USTable, threshold, mySeason){
   # REVISION: mutation sites are identified from the national comparator only
   # (all Michigan sequences excluded), so Michigan cannot influence which sites define haplotypes.
   # Haplotypes are still built below for every sequence, at the comparator-defined sites.
-  USTable_bySeason<- split.data.frame(USTable[is_comparator(USTable), ], USTable$season[is_comparator(USTable)])
+  # excludeMichigan = FALSE keeps Michigan in site selection (used by the state-proxy analyses, script7/8)
+  siteKeep <- if(excludeMichigan){is_comparator(USTable)} else {rep(T, nrow(USTable))}
+  USTable_bySeason<- split.data.frame(USTable[siteKeep,], USTable$season[siteKeep])
   
   # identify high freq mutations, in each season
-  highfreqMutSites <- lapply(USTable_bySeason, function(x) {getMutList(x, "aapos", myCutoff=threshold)})
+  # siteFreqs can be given (from compute_siteFreqs) so it is only calculated once for all thresholds
+  if(is.null(siteFreqs)){siteFreqs <- lapply(USTable_bySeason, getSiteNonDomFreq)}
+  highfreqMutSites <- lapply(siteFreqs, function(x) {if(is.null(x)){numeric(0)} else {as.numeric(names(x)[x>threshold])}})
+  # siteFreqs may cover more seasons than this run, so keep only the seasons of interest
+  highfreqMutSites <- highfreqMutSites[as.numeric(names(highfreqMutSites)) %in% mySeason]
   if (length(unlist(highfreqMutSites))>0){
     ourYears <- which(as.numeric(names(highfreqMutSites))%in% mySeason)
     highfreqMutSites2 <- sort(unique(as.numeric(unlist(highfreqMutSites[ourYears]))[!is.na(as.numeric(unlist(highfreqMutSites[ourYears])))]))
@@ -345,7 +354,7 @@ create_mut_df <- function(USTable, threshold, mySeason){
     non_aapos_cols <- colnames(USTable)[!grepl("aapos", colnames(USTable))]
     exact_matches <- colnames(USTable)[colnames(USTable) %in% c(aaposCols, non_aapos_cols)]
     USTable2 <- USTable[,exact_matches] %>% filter(season %in% mySeason)
-    USTable2$HAH3muts <- apply(USTable2[, aaposCols, drop = FALSE], 1, paste0, collapse = "")
+    USTable2$HAH3muts <- paste_haplotypes(USTable2, aaposCols)
     USTable2$cds <- NULL; USTable2$virus <- NULL; USTable2$aa<- NULL; USTable2$sequence <- NULL
     USTable2$highfreqMut <- paste(highfreqMutSites2, collapse=" ")
     
@@ -370,7 +379,7 @@ create_mut_df_fromList <- function(USTable, listMut){
     non_aapos_cols <- colnames(USTable)[!grepl("aapos", colnames(USTable))]
     exact_matches <- colnames(USTable)[colnames(USTable) %in% c(aaposCols, non_aapos_cols)]
     USTable2 <- USTable[,exact_matches] 
-    USTable2$HAH3muts <- apply(USTable2[, aaposCols, drop = FALSE], 1, paste0, collapse = "")
+    USTable2$HAH3muts <- paste_haplotypes(USTable2, aaposCols)
     USTable2$cds <- NULL; USTable2$virus <- NULL; USTable2$aa<- NULL; USTable2$sequence <- NULL
     USTable2$highfreqMut <- paste(listMut, collapse=" ")
     
@@ -387,6 +396,13 @@ make_haploDF <- function(haplos){
   names(haplos) <- c("Haplotype", "Count", "Cumulative count", "Cumulative_proportion")
   haplos$frequency_order <- 1:nrow(haplos)
   return(haplos)
+}
+
+# earliest sequence of each haplotype (if there is a tie, the first one in the table)
+firstDetection <- function(USTable, haplos){
+  USTable <- USTable[USTable$HAH3muts %in% haplos,]
+  USTable <- USTable[order(USTable$date),]
+  USTable[!duplicated(USTable$HAH3muts),]
 }
 
 haploOrder <- function(USTable, inclMich=c(F, T, "only")){
@@ -416,39 +432,21 @@ haploOrder <- function(USTable, inclMich=c(F, T, "only")){
   
   michTable <- USTable[USTable$UMich=="UMich",]
   
-  # sequences in Mich
-  for (i in 1:nrow(haplos2)){
-    # print(i)
-    firstHaplo <- refTable[which(refTable$HAH3muts==haplos2$Haplotype[i] & 
-                                  refTable$date==min(refTable$date[grep(haplos2$Haplotype[i], refTable$HAH3muts)])),][1,]
-    #firstMichHaplo <- michTable[which(michTable$HAH3muts==haplos2$Haplotype[i] & 
-    #                                   michTable$date==min(michTable$date[grep(haplos2$Haplotype[i], michTable$HAH3muts)])),][1,]
-    
-    firstMichHaplo <- michTable %>%
-      dplyr::filter(HAH3muts == haplos2$Haplotype[i]) %>%
-      dplyr::arrange(date) %>%
-      dplyr::slice_head(n = 1)
-    
-    haplos2$firstUS_season[i] <- firstHaplo$season
-    haplos2$firstUSDate[i] <-firstHaplo$date
-    haplos2$firstState[i] <- firstHaplo$state
-    haplos2$firstUSstrain[i] <- firstHaplo$label
-    
-    if(nrow(firstMichHaplo)>0){
-      haplos2$firstMichSeason[i] <- firstMichHaplo$season
-      haplos2$firstMichDate[i] <-firstMichHaplo$date
-      haplos2$firstMichStrain[i] <- firstMichHaplo$label
-    } else {
-      haplos2$firstMichSeason[i] <- NA
-      haplos2$firstMichDate[i] <- NA
-      haplos2$firstMichStrain[i] <- NA
-    }
-    
-    
-    #haplos2$first_season[i] <- min(USTable$season[grep(haplos2$Haplotype[i], USTable$HAH3muts)])
-    #haplos2$firstUSDate[i] <- min(USTable$date[grep(haplos2$Haplotype[i], USTable$HAH3muts)])
-    #haplos2$firstMichDate[i] <- min(michTable$date[grep(haplos2$Haplotype[i], michTable$HAH3muts)])
-  }
+  # first detection of every haplotype, done in one go rather than haplotype by haplotype
+  firstUS <- firstDetection(refTable, haplos2$Haplotype)
+  firstMich <- firstDetection(michTable, haplos2$Haplotype)
+  iUS <- match(haplos2$Haplotype, firstUS$HAH3muts)
+  iMich <- match(haplos2$Haplotype, firstMich$HAH3muts)
+  
+  haplos2$firstUS_season <- firstUS$season[iUS]
+  haplos2$firstUSDate <- firstUS$date[iUS]
+  haplos2$firstState <- firstUS$state[iUS]
+  haplos2$firstUSstrain <- firstUS$label[iUS]
+  # NA if the haplotype was never found in Michigan
+  haplos2$firstMichSeason <- firstMich$season[iMich]
+  haplos2$firstMichDate <- firstMich$date[iMich]
+  haplos2$firstMichStrain <- firstMich$label[iMich]
+  
   haplos2$delay <- as.Date(haplos2$firstMichDate)-as.Date(haplos2$firstUSDate)
   haplos2$haplo_prop <- haplos2$Count/sum(haplos2$Count)
   
@@ -470,31 +468,20 @@ haploOrder_pickState <- function(USTable, state = "Michigan", inclState=F){
   
   stateTable <- USTable[USTable$myState=="yes",]
   
-  for (i in 1:nrow(haplos2)){
-    # print(i)
-    firstHaplo <- USTable[which(USTable$HAH3muts==haplos2$Haplotype[i] & 
-                                  USTable$date==min(USTable$date[grep(haplos2$Haplotype[i], USTable$HAH3muts)])),][1,]     
-    
-    firstStateHaplo <- stateTable %>%
-      dplyr::filter(HAH3muts == haplos2$Haplotype[i]) %>%
-      dplyr::arrange(date) %>%
-      dplyr::slice_head(n = 1)
-    
-    haplos2$firstUS_season[i] <- firstHaplo$season
-    haplos2$firstUSDate[i] <-firstHaplo$date
-    haplos2$firstState[i] <- firstHaplo$state
-    haplos2$firstUSstrain[i] <- firstHaplo$label
-    
-    if(nrow(firstStateHaplo)>0){
-      haplos2$firstStateSeason[i] <- firstStateHaplo$season
-      haplos2$firstStateDate[i] <-firstStateHaplo$date
-      haplos2$firstStateStrain[i] <- firstStateHaplo$label
-    } else {
-      haplos2$firstStateSeason[i] <- NA
-      haplos2$firstStateDate[i] <- NA
-      haplos2$firstStateStrain[i] <- NA
-    }
-  }
+  # first detection of every haplotype, done in one go rather than haplotype by haplotype
+  firstUS <- firstDetection(USTable, haplos2$Haplotype)
+  firstState <- firstDetection(stateTable, haplos2$Haplotype)
+  iUS <- match(haplos2$Haplotype, firstUS$HAH3muts)
+  iState <- match(haplos2$Haplotype, firstState$HAH3muts)
+  
+  haplos2$firstUS_season <- firstUS$season[iUS]
+  haplos2$firstUSDate <- firstUS$date[iUS]
+  haplos2$firstState <- firstUS$state[iUS]
+  haplos2$firstUSstrain <- firstUS$label[iUS]
+  # NA if the haplotype was never found in the state
+  haplos2$firstStateSeason <- firstState$season[iState]
+  haplos2$firstStateDate <- firstState$date[iState]
+  haplos2$firstStateStrain <- firstState$label[iState]
 
   haplos2$delay <- as.Date(haplos2$firstStateDate)-as.Date(haplos2$firstUSDate)
   haplos2$haplo_prop <- haplos2$Count/sum(haplos2$Count)
