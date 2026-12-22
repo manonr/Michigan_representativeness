@@ -153,11 +153,7 @@ fit_detected_models <- function(df_scaled, threshold,
   saveRDS(final_modelB1, file = file.path(out_dir_models, paste0("final_modelB1_t", threshold, ".rds")))
   
   gB1 <- forestPlot(final_modelB1)
-  ggsave(
-    filename = file.path(out_dir_figs, paste0("forest_detected_modelB1_t", threshold, ".jpg")),
-    plot = gB1,
-    width = 10, height = 6
-  )
+  save_fig(paste0("Extra_forest_detected_modelB1_t", threshold, ".jpg"), gB1, width = 10, height = 6)
   
   # State-only model (effect of state)
   state_df <- df_scaled %>%
@@ -178,11 +174,7 @@ fit_detected_models <- function(df_scaled, threshold,
   saveRDS(final_modelB4, file = file.path(out_dir_models, paste0("final_modelB4_stateOnly_t", threshold, ".rds")))
   
   gB4 <- forestPlot(final_modelB4)
-  ggsave(
-    filename = file.path(out_dir_figs, paste0("forest_detected_stateOnly_t", threshold, ".jpg")),
-    plot = gB4,
-    width = 10, height = 6
-  )
+  save_fig(paste0("Extra_forest_detected_stateOnly_t", threshold, ".jpg"), gB4, width = 10, height = 6)
   
   list(
     modelB1 = final_modelB1,
@@ -232,11 +224,7 @@ fit_delay_models <- function(df_scaled, threshold,
   saveRDS(final_model1C, file = file.path(out_dir_models, paste0("final_model1C_t", threshold, ".rds")))
   
   gC1 <- forest_plot_lm(final_model1C)
-  ggsave(
-    filename = file.path(out_dir_figs, paste0("forest_delay_model1C_t", threshold, ".jpg")),
-    plot = gC1,
-    width = 10, height = 6
-  )
+  save_fig(paste0("Extra_forest_delay_model1C_t", threshold, ".jpg"), gC1, width = 10, height = 6)
   
   # State-only delay model
   state_df <- df_scaled %>%
@@ -257,11 +245,7 @@ fit_delay_models <- function(df_scaled, threshold,
   saveRDS(final_model3C, file = file.path(out_dir_models, paste0("final_model3C_stateOnly_t", threshold, ".rds")))
   
   gC3 <- forest_plot_lm(final_model3C)
-  ggsave(
-    filename = file.path(out_dir_figs, paste0("forest_delay_stateOnly_t", threshold, ".jpg")),
-    plot = gC3,
-    width = 10, height = 6
-  )
+  save_fig(paste0("Extra_forest_delay_stateOnly_t", threshold, ".jpg"), gC3, width = 10, height = 6)
   
   list(
     model1C = final_model1C,

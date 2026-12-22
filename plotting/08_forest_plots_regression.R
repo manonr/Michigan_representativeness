@@ -1,10 +1,10 @@
 # ============================================================================
-# ms_fig4_Forest_plots.R
-# Figure 4: Forest plots. 2-panel forest plot of regression coefficients:
+# 08_forest_plots_regression.R
+# Forest plots (not one of the numbered manuscript figures). 2-panel forest plot of regression coefficients:
 # odds ratios (logistic) and beta estimates (linear).
 #
 # Inputs: final_model*.rds
-# Outputs: figures/forestplot_fig4AB.jpg
+# Outputs: figures/Extra_forestPlots_regression.jpg
 # Dependencies: plot_functions.R
 # ============================================================================
 
@@ -14,9 +14,10 @@ library(ggplot2)
 
 setwd("/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats4/detectionDelay_regModels/")   # models saved by script4
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/plot_functions.R")
+fig_start("08_forest_plots_regression")
 
 
-#fig 1A
+#panel A
 final_modelB1 <- readRDS("final_modelB1_t0.05.rds")
 
 x_min_main <- 0.1
@@ -177,4 +178,6 @@ final_fig
 
 
 
-ggsave("../figures/forestplot_fig4AB.jpg", final_fig, width = 7, height = 3)
+save_fig("../figures/Extra_forestPlots_regression.jpg", final_fig, width = 7, height = 3)
+
+fig_finish()

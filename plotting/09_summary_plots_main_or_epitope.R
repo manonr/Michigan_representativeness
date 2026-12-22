@@ -1,5 +1,5 @@
 ##############################################################################
-# plot_script2_representativeness_combined.R
+# 09_summary_plots_main_or_epitope.R
 #
 # Combined plotting script for representativeness analysis.
 # Merges the former plot_script2_representativeness_plots.R (main analysis)
@@ -48,6 +48,7 @@ if (analysis_type == "main") {
 
 setwd(rootDir)
 dir.create(fig_prefix)
+fig_start(paste0("09_summary_plots_", analysis_type))   # separate subfolder and pdf for main and epitope
 
 # ---- Read input data ----
 statsDFs <- dir()[grep(paste0("^", input_csv_name), dir())]
@@ -85,10 +86,6 @@ g2 <- plotFunction_1Y(df, df$season, df$p90noMich, "Number of haplotypes \naccou
 g3 <- plotFunction_1Y(df, df$season, df$p50noMich, "Number of haplotypes \naccounting for 50% of strains")
 g4 <- plotFunction_1Y(df, df$season, df$nhighFreqSites, "Number of highly variable sites \n(included in haplotype)")
 
-df2 <- df%>% dplyr::filter(season != "2021-2022-2023-2024") %>% dplyr::filter(!(subtype == "H1" & season == 2021))
-
-table(df2$p90noMich)
-
 names(df)[names(df)=="UMichEntropy"] <- "UOM Entropy"
 names(df)[names(df)=="nonMichEntropy"] <- "Entropy outside UOM"
 
@@ -101,13 +98,13 @@ g7 <- plotFunction_2Y(df, xVar = "season",  yVar1 = "p90noMich",
                       yAxisLabel = "Number of haplotypes \naccounting for X% of strains")
 
 # ---- Save figures ----
-ggsave(paste0(fig_prefix, fig_file_prefix, "PropOfStrains_wMichMatch.jpg"), g1, width=8)
-ggsave(paste0(fig_prefix, fig_file_prefix, "NumberOfHaplo_p90.jpg"), g2, width=7 )
-ggsave(paste0(fig_prefix, fig_file_prefix, "NumberOfHaplo_p50.jpg"), g3, width=7)
-ggsave(paste0(fig_prefix, fig_file_prefix, "haplotype_length.jpg"), g4)
-ggsave(paste0(fig_prefix, fig_file_prefix, "Entropy.jpg"), g5, width=7)
-ggsave(paste0(fig_prefix, fig_file_prefix, "nMissingHaplo_inMich.jpg"), g6)
-ggsave(paste0(fig_prefix, fig_file_prefix, "NumberofHaplo_p50_p90.jpg"), g7)
+save_fig(paste0(fig_prefix, "Extra_", fig_file_prefix, "PropOfStrains_wMichMatch.jpg"), g1, width=8)
+save_fig(paste0(fig_prefix, "Extra_", fig_file_prefix, "NumberOfHaplo_p90.jpg"), g2, width=7 )
+save_fig(paste0(fig_prefix, "Extra_", fig_file_prefix, "NumberOfHaplo_p50.jpg"), g3, width=7)
+save_fig(paste0(fig_prefix, "Extra_", fig_file_prefix, "haplotype_length.jpg"), g4)
+save_fig(paste0(fig_prefix, "Extra_", fig_file_prefix, "Entropy.jpg"), g5, width=7)
+save_fig(paste0(fig_prefix, "Extra_", fig_file_prefix, "nMissingHaplo_inMich.jpg"), g6)
+save_fig(paste0(fig_prefix, "Extra_", fig_file_prefix, "NumberofHaplo_p50_p90.jpg"), g7)
 
 # ---- Additional haplotype length per threshold plot (main analysis only) ----
 if (analysis_type == "main") {
@@ -128,5 +125,7 @@ if (analysis_type == "main") {
          shape = "Subtype") +
     theme_minimal(base_size = 25)
 
-  ggsave(paste0(fig_prefix, "haploLength_perThreshold.jpg"), p1)
+  save_fig(paste0(fig_prefix, "Extra_haploLength_perThreshold.jpg"), p1)
 }
+
+fig_finish()

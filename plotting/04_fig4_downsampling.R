@@ -1,21 +1,24 @@
 # ============================================================================
-# plot_script4_plot_effects_downsampling.R
+# 04_fig4_downsampling.R
 # Supplementary plots: downsampling effects. Bar plots and violin plots
 # showing how downsampling Michigan sequences affects detection delay and
 # haplotype coverage.
 #
 # Inputs: downsampled_haploStats_wReps_*.csv, all_delays.csv
-# Outputs: figures/downsampling_*.jpg
+# Outputs: figures/Fig4_downsampling.jpg (panels A and B saved separately as well)
 #
 # KNOWN ISSUES:
-#   - Writes debug CSVs (test.csv, test2.csv, test3.csv) -- should be removed
-#   - Plot p1 is created twice (first version overwritten by second)
-#   - Commented-out code blocks (lines ~56-68)
+#   - [FIXED] debug CSVs (test.csv, test2.csv, test3.csv) are no longer written
+#   - [FIXED] plot p1 was created and saved twice, the first version is removed
+#   - [FIXED] ggpubr was not loaded, but ggarrange is used for the combined figure
 # ============================================================================
 
 #plot effect of downsampling
 
 library(tidyverse)
+library(ggpubr)   # for ggarrange
+source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/plot_functions.R")
+fig_start("04_fig4_downsampling")
 
 #read original
 
@@ -69,22 +72,6 @@ df <- df %>%
   #) %>%
   filter( !(subtype=="H1" & season=="2021"))
 
-# g2 <- plot_delay_vs_x(df, x_var = "downsample", x_label = "Downsample proportion", ylim=2000)
-# g2
-# ggsave(paste0("../figures/detectionDelay_byHaploProp.jpg"),g2, width = 4, height=4)
-
-
-#ds_haploPropsMissing<- c()
-
-#for(ds in ds_order){
-# for each subtype, seaosn
-#  print(ds)
-#  for (rep in nReps)
-#  ds_haploPropsMissing<- c(ds_haploPropsMissing, sum(df$haplo_prop[df$downsample==ds & df$detected==0])/sum(df$haplo_prop[df$downsample==ds])/nReps)
-#}  
-
-
-
 # If downsample should have a specific order (optional)
 df <- df %>% mutate(downsample = factor(downsample, levels = ds_order))
 
@@ -120,10 +107,6 @@ prop_by_ds <- df %>%
 
 prop_by_ds
 
-write.csv(prop_by_group, "test.csv")
-write.csv(prop_by_ds, "test2.csv")
-write.csv(df, "test3.csv")
-
 prop_by_ds_CI <- prop_by_group %>%
   group_by(downsample) %>%
   summarise(
@@ -143,18 +126,6 @@ prop_by_ds <- prop_by_ds %>%
       select(downsample, ci_lower, ci_upper),
     by = "downsample"
   )
-
-p1 <- ggplot(prop_by_ds, aes(downsample, prop_detected, fill = downsample)) +
-  geom_col() +
-  #facet_grid(subtype ~ season, scales = "free_x") +
-  scale_y_continuous(labels = scales::percent_format()) +
-  labs(x = "Downsample", y = "Proportion of US records with a haplotype detected in Michigan") +
-  theme_minimal() + theme(legend.position = "none")+
-  scale_fill_brewer(palette = "Set2")
-p1
-
-ggsave("../figures/downsampling_propHaplosDeteted.jpg", p1, width=8, height=6)
-
 
 library(ggplot2)
 library(scales)
@@ -200,7 +171,7 @@ p1 <- ggplot() +
 
 p1
 
-ggsave("../figures/downsampling_propHaplosDeteted.jpg", p1, width=8, height=6)
+save_fig("../figures/Fig4A_downsampling_propHaplosDetected.jpg", p1, width=8, height=6)
 
 
 ########
@@ -243,7 +214,7 @@ p2 <- ggplot(df, aes(x = downsample, y = delay, fill = downsample)) +
 p2
 
 
-ggsave("../figures/downsampling_meanDelays.jpg", p2, width=8, height=6)
+save_fig("../figures/Fig4B_downsampling_meanDelays.jpg", p2, width=8, height=6)
 
 
 
@@ -259,8 +230,23 @@ p3 <- ggarrange(
 )
 p3
 
-ggsave("../figures/downsampling_figures.jpg", p3, width=7, height=11)
+save_fig("../figures/Fig4_downsampling.jpg", p3, width=7, height=11)
+
+# poster version, both panels on the same row
+p3_poster <- ggarrange(
+  p1, p2,
+  ncol = 2, nrow = 1,
+  labels = c("A", "B"),
+  font.label = list(size = 18, face = "bold"),
+  label.x = 0.02,
+  label.y = 1
+)
+p3_poster
+
+save_fig("../figures/Fig4_downsampling_poster.jpg", p3_poster, width=14, height=6)
 
            
             
             
+
+fig_finish()

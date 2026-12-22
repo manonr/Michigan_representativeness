@@ -11,7 +11,7 @@
 #   - plot_state_AUCs_CIs.csv   (CI data for plotting)
 #   - regression_table.csv      (formatted regression coefficients)
 #
-# Companion plotting script: plot_script7b_stateAUC.R
+# Companion plotting script: plotting/05_fig5_state_AUC.R
 #
 # KNOWN ISSUES:
 #   - [FIXED] df_auc was merged with state_season_counts twice (duplicate removed)

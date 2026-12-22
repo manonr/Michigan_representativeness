@@ -20,6 +20,8 @@ library(iNEXT)
 library(ggplot2)
 
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/state_analysis_functions.R")
+source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/plot_functions.R")
+fig_start("script9_rarefaction")
 
 setwd("/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats4")
 dir.create("figures/")
@@ -27,7 +29,7 @@ dir.create("figures/")
 
 seasons <- c(2021:2024, "2021.2022.2023.2024")
 subtypes <- c("H3", "H1")
-thresholds <- c(0.05)#, 0.1, 0.01,0.005, 0.15,0.2)   # main threshold
+thresholds <- c(0.2, 0.15, 0.1, 0.05, 0.025, 0.01)   # 0.05 is the main threshold, the rest are sensitivity analyses (use c(0.05) for the main analysis only)
 states <- as.character(stateCounts_df$state)   # was varhandle::unfactor, which is not loaded
 
 df <- data.frame(subtype = "H3", state = "Michigan", season = "2021", threshold=0.05, nSeq  = 0, estimateD = 0 )
@@ -157,7 +159,8 @@ df_labels <- df1 %>%
   ungroup()
 
 p1 <- ggplot(df1, aes(x = nSeq, y = estimateD)) +
-  geom_point(size = 2, alpha = 0.8) +
+  geom_point(aes(colour = state), size = 2.5, alpha = 0.9) +   # same state colours as Fig 1 (state_colors from state_analysis_functions.R)
+  scale_colour_manual(values = state_colors, guide = "none") +
   
   # RED vertical line: sequences needed for 95% SC
   geom_vline(
@@ -190,7 +193,7 @@ p1 <- ggplot(df1, aes(x = nSeq, y = estimateD)) +
 
 p1
 
-ggsave("figures/SupFig2_Rarefaction_fig_states.jpg",p1, height=6, width=7)
+save_fig("figures/FigS2_rarefaction_states.jpg",p1, height=6, width=7)
 
 
 
@@ -217,7 +220,7 @@ df_wide <- df1 %>%
 
 df_wide
 
-write.csv(df_wide, "figures/TableS2_estimateD_perSeasonSubtypeState2.csv", row.names = F)
+write.csv(df_wide, "figures/TableS2_estimateD_perSeasonSubtypeState.csv", row.names = F)
 
 write.csv(df2, "figures/TableS3_nSeq_for95pGD.csv", row.names = F)
 
@@ -264,3 +267,4 @@ out <- iNEXT(
 ggiNEXT(out, type = 2)
 estimateD(freq_nat, datatype = "abundance", base = "size", level =sum(freq_state))
 
+fig_finish()

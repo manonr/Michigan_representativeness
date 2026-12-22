@@ -15,15 +15,50 @@
 
 # plot functions
 
+# ---- figure output ----
+# every script saves its individual jpgs (300 dpi) in its own subfolder of figures/,
+# and writes ONE pdf with all its figures in the main figures/ folder
+# usage in a script: fig_start("<script name>") at the top, save_fig(...) for each figure, fig_finish() at the end
+fig_root <- "/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats4/figures"
+
+fig_start <- function(script){
+  fig_script <<- script
+  fig_dir <<- file.path(fig_root, script)
+  dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
+  fig_list <<- list()
+}
+
+# only the file name is used (any folder in filename is ignored), and the extension is always jpg
+save_fig <- function(filename, plot = ggplot2::last_plot(), width = NA, height = NA){
+  figName <- sub("\\.[A-Za-z]+$", ".jpg", basename(filename))
+  ggplot2::ggsave(file.path(fig_dir, figName), plot, width = width, height = height, dpi = 300)
+  fig_list[[figName]] <<- plot
+}
+
+# one pdf with all the figures of the script, one per page
+fig_finish <- function(width = 13, height = 9){
+  if(length(fig_list) == 0){return(invisible(NULL))}
+  pdf(file.path(fig_root, paste0(fig_script, ".pdf")), width = width, height = height)
+  for(p in fig_list){
+    print(p)
+  }
+  dev.off()
+  cat("[fig_finish]", length(fig_list), "figures ->", file.path(fig_root, paste0(fig_script, ".pdf")), "\n")
+}
+
 # plot delays
 plot_delay_vs_x <- function(df, x_var, x_label, ylim) {
+  # delays can be negative (Michigan detected a haplotype before the rest of the US), so the axis starts at the lowest delay
+  ymin <- min(0, floor(min(df$delay_plot, na.rm = TRUE)/50)*50)
+  ybreaks <- seq(ymin, ylim, 50)
   ggplot(df, aes(x = .data[[x_var]], y = delay_plot, color = label, shape = subtype)) +
     geom_point() +
+    geom_hline(yintercept = 0, linetype = "dashed", colour = "grey60") +
     scale_y_continuous(
       name = "Delay in detection (days)",
-      limits = c(0, ylim),
-      breaks = c(seq(0, ylim, 50)),
-      labels = c(seq(0, ylim-50, 50), "NA")
+      limits = c(ymin, ylim),
+      breaks = ybreaks,
+      labels = ifelse(ybreaks == ylim, "NA", ybreaks)
     ) +
     scale_color_manual(
       values = c(

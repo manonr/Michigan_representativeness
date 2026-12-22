@@ -1,13 +1,13 @@
 # ============================================================================
-# plot_sequence_source_mich_nonMich.R
+# 13_sequence_source_uom_vs_other.R
 # Supplementary plot: stacked bar chart of UOM vs non-UOM sequences by
 # subtype and season.
 #
 # Inputs: bigResultsDF_*.csv
-# Outputs: figures/seq_bySub_bySeason_bySource.jpg
+# Outputs: figures/Extra_seq_bySub_bySeason_bySource.jpg
 #
 # KNOWN ISSUES:
-#   - source() path uses R/ instead of R_Michigan/ -- may point to wrong copy
+#   - [FIXED] the pooled season label did not match, so the pooled bars were dropped
 # ============================================================================
 
 # plot sequences from mich non Mich by subype by year and overall
@@ -24,6 +24,8 @@ dir.create("haplo_stats4/figures/")
 
 
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/functions_pick_strains_functions.R")
+source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/plot_functions.R")
+fig_start("13_sequence_source_uom_vs_other")
 
 
 
@@ -36,7 +38,7 @@ df <- bigResults %>% select(subtype,mySeasons, nSeq, nMichSeq) %>%unique()%>%mut
 
 
 # Custom order and relabel
-season_order <- c("2021", "2022", "2023", "2024", "2021-2022-2023-2024")
+season_order <- c("2021", "2022", "2023", "2024", "2021.2022.2023.2024")   # [FIXED] was 2021-2022-2023-2024, which dropped the pooled bars
 season_labels <- c("2021", "2022", "2023", "2024", "All seasons")
 df$mySeasons <- factor(df$mySeasons, levels = season_order)
 
@@ -57,4 +59,6 @@ g1 <- ggplot(df_long, aes(x = mySeasons, y = count, fill = group)) +
   theme_minimal(base_size = 14) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
-ggsave("haplo_stats4/figures/seq_bySub_bySeason_bySource.jpg" ,g1)
+save_fig("haplo_stats4/figures/Extra_seq_bySub_bySeason_bySource.jpg" ,g1)
+
+fig_finish()

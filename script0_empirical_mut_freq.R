@@ -18,7 +18,7 @@
 # Inputs : haplo_stats3/H1_ALLmuts.rds, H3_ALLmuts.rds  (from script1)
 # Outputs: haplo_stats4/empirical_mut_freq/
 #            site_freqs_*.csv, mutation_freqs_*.csv, sites_above_threshold_*.csv,
-#            fig1-4_*.pdf
+#            figures: figures/script0_empirical_mut_freq/*.jpg and figures/script0_empirical_mut_freq.pdf
 # ============================================================================
 
 library(dplyr)
@@ -27,14 +27,16 @@ library(ggplot2)
 
 # is_comparator(): excludes UOM + all Michigan-state sequences (defined in functions file)
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/functions_pick_strains_functions.R")
+source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/plot_functions.R")
 
 dataDir <- "/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats3/"
 outDir  <- "/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/haplo_stats4/empirical_mut_freq/"
 dir.create(outDir, showWarnings = FALSE, recursive = TRUE)
+fig_start("script0_empirical_mut_freq")   # figures: jpgs in figures/script0_empirical_mut_freq/, one pdf in figures/ (csv tables stay in outDir)
 
 subtypes   <- c("H1", "H3")
 seasons    <- 2021:2024
-thresholds <- c(0.2, 0.15, 0.1, 0.05, 0.01, 0.005)   # same as script1
+thresholds <- c(0.2, 0.15, 0.1, 0.05, 0.025, 0.01)   # same as script1
 badAA      <- c("X", "*", "-", "")                     # ambiguous / stop / gap
 
 # ---- helpers ---------------------------------------------------------------
@@ -186,7 +188,7 @@ p1 <- ggplot(filter(mutPlot, !is_dominant), aes(freq)) +
        title = "Figure 1. Empirical distribution of non-dominant residue frequencies",
        subtitle = "Variable sites only (sites with a single residue excluded); bin width 0.005") +
   theme_bw()
-ggsave(paste0(outDir, "fig1_residue_freq_distribution.pdf"), p1, width = 11, height = 6)
+save_fig("fig1_residue_freq_distribution.jpg", p1, width = 11, height = 6)
 
 # 1b. Table behind Figure 1: number of non-dominant residues per 0.005 frequency bin
 #     (empty bins included, so gaps in the distribution are visible)
@@ -221,7 +223,7 @@ p1b <- binTable %>%
        title = "Figure 1b. As Figure 1, log y-axis; empty bins not shown",
        subtitle = "Variable sites only; bin width 0.005") +
   theme_bw()
-ggsave(paste0(outDir, "fig1b_residue_freq_distribution_logy.pdf"), p1b, width = 11, height = 6)
+save_fig("fig1b_residue_freq_distribution_logy.jpg", p1b, width = 11, height = 6)
 
 # 2. Number of sites exceeding each frequency (reverse cumulative)
 revcum <- siteLong %>%
@@ -241,7 +243,7 @@ p2 <- ggplot(revcum, aes(freq, n_sites_ge, colour = season, linetype = measure))
        subtitle = "Solid = counted across all sequences; dashed = across unique sequences (used in script1). Dotted verticals = thresholds") +
   theme_bw() +
   theme(legend.position = "bottom")
-ggsave(paste0(outDir, "fig2_sites_vs_threshold.pdf"), p2, width = 10, height = 5.5)
+save_fig("fig2_sites_vs_threshold.jpg", p2, width = 10, height = 5.5)
 
 # 2b. Side-by-side H1 / H3: positions whose SECOND most common amino acid has frequency >= x
 #     Season curves in colour, thick black line = all seasons pooled.
@@ -297,8 +299,8 @@ p2b <- plot_second("prop_positions",
 p2c <- plot_second("n_positions",
                    "Number of positions with second amino acid \u2265 x (log scale)",
                    "Figure 2c. Number of HA positions with a second amino acid at frequency \u2265 x")
-ggsave(paste0(outDir, "fig2b_prop_positions_second_aa.pdf"), p2b, width = 11, height = 5.5)
-ggsave(paste0(outDir, "fig2c_n_positions_second_aa.pdf"),    p2c, width = 11, height = 5.5)
+save_fig("fig2b_prop_positions_second_aa.jpg", p2b, width = 11, height = 5.5)
+save_fig("fig2c_n_positions_second_aa.jpg", p2c, width = 11, height = 5.5)
 
 # 2c (slide version): bigger text, no title/subtitle, one-line legend with clear solid/dashed keys
 p2c_ppt <- p2c +
@@ -317,8 +319,7 @@ p2c_ppt <- p2c +
         panel.grid.minor = element_blank()) +
   guides(colour   = guide_legend(order = 1, nrow = 1, override.aes = list(linewidth = 1.5, linetype = "solid")),
          linetype = guide_legend(order = 2, nrow = 1, override.aes = list(colour = "black", linewidth = 1.5)))
-ggsave(paste0(outDir, "fig2c_n_positions_second_aa_ppt.pdf"), p2c_ppt, width = 13.33, height = 7.5)
-ggsave(paste0(outDir, "fig2c_n_positions_second_aa_ppt.png"), p2c_ppt, width = 13.33, height = 7.5, dpi = 300)
+save_fig("fig2c_n_positions_second_aa_ppt.jpg", p2c_ppt, width = 13.33, height = 7.5)
 
 # 3. Residue frequencies along HA (all residues at variable sites)
 p3 <-ggplot(mutPlot, aes(site, freq, colour = residue_type)) +
@@ -334,7 +335,7 @@ p3 <-ggplot(mutPlot, aes(site, freq, colour = residue_type)) +
        title = "Figure 3. Empirical frequency of every residue at variable sites",
        subtitle = "Dashed lines = thresholds used in script1; non-dominant residues labelled if ≥ 10%") +
   theme_bw()
-ggsave(paste0(outDir, "fig3_residue_freq_by_position.pdf"), p3, width = 12, height = 10)
+save_fig("fig3_residue_freq_by_position.jpg", p3, width = 12, height = 10)
 
 # 4. Sequence-weighted vs unique-haplotype-weighted (what script1 thresholds)
 p4 <- siteDF %>%
@@ -349,11 +350,9 @@ p4 <- siteDF %>%
        colour = "Season",
        title = "Figure 4. Sequence- vs unique-haplotype-weighted site frequency") +
   theme_bw()
-ggsave(paste0(outDir, "fig4_seq_vs_unique_freq.pdf"), p4, width = 9, height = 4.5)
+save_fig("fig4_seq_vs_unique_freq.jpg", p4, width = 9, height = 4.5)
 
-# ---- all figures in one PDF (one per page) ---------------------------------
-pdf(paste0(outDir, "all_figures_", Sys.Date(), ".pdf"), width = 12, height = 8, onefile = TRUE)
-for (p in list(p1, p1b, p2, p2b, p2c, p3, p4)) print(p)
-dev.off()
+# ---- one pdf with all figures (figures/script0_empirical_mut_freq.pdf) ----
+fig_finish(width = 12, height = 8)
 
-cat("[script0] done. Outputs in", outDir, "\n")
+cat("[script0] done. Tables in", outDir, "| figures in", fig_dir, "\n")

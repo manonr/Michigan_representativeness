@@ -49,7 +49,7 @@ subtypes <- c("H1", "H3")
 #}
 
 
-thresholds <- c( 0.2, 0.15,0.1, 0.05, 0.01, 0.005)#0.05, 0.1, 0.2)
+thresholds <- c(0.2, 0.15, 0.1, 0.05, 0.025, 0.01)   # 0.05 is the main threshold, the rest are sensitivity analyses
 mySeasons <- c(2021, 2022, 2023, 2024, paste(2021:2024, collapse="-"))
 
 # first create the big dataframes

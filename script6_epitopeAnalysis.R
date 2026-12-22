@@ -40,7 +40,7 @@ source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/plot_f
 
 
 subtypes <- c("H1", "H3")
-thresholds <- c(0.05, 0.1, 0.2) #claude-fixed-error: was c(0.1, 0.05, 0.1, 0.2) -- 0.1 was duplicated
+thresholds <- c(0.2, 0.15, 0.1, 0.05, 0.025, 0.01)   # 0.05 is the main threshold, the rest are sensitivity analyses
 mySeasons <- c(2021, 2022, 2023, 2024, paste(2021:2024, collapse="-"))
 
 

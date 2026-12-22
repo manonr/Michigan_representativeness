@@ -25,6 +25,7 @@ rootDir <- "/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/plot_functions.R")
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/functions_pick_strains_functions.R")
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/regression_FUNCTIONS.R")
+fig_start("script4_bigRegression")   # forest plots: jpgs in figures/script4_bigRegression/, one pdf in figures/
 
 
 pattern_main = "haploDF_noMich"
@@ -163,4 +164,4 @@ combine_model_csvs <- function(
 # run it
 combined_df <- combine_model_csvs()
 
-
+fig_finish()

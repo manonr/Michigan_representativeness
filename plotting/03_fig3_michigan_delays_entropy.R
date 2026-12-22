@@ -1,15 +1,15 @@
 # ============================================================================
-# ms_fig3_MichDelays_entropy.R
+# 03_fig3_michigan_delays_entropy.R
 # Figure 3: Detection delays and entropy. Panel A: cumulative detection
 # delay curves, Panel B: entropy comparison Michigan vs non-Michigan.
 # Also produces supplementary delay figure.
 #
 # Inputs: all_delays.csv, bigResultsDF_*.csv
-# Outputs: figures/Fig3AB.jpg, figures/SupFigx_delayToMich.jpg
+# Outputs: figures/Fig3_MichDelays_entropy.jpg, figures/FigSx_delayToMich.jpg
 # ============================================================================
 
 # Figure for Michigan delays
-# use 0.1
+# main threshold 0.05
 
 library(dplyr)
 library(ggplot2)
@@ -18,6 +18,7 @@ library(cowplot)
 
 rootDir <- "/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats4"
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/plot_functions.R")
+fig_start("03_fig3_michigan_delays_entropy")
 
 setwd(rootDir)
 dir.create("figures/")
@@ -65,6 +66,10 @@ geom_hline(yintercept = 0.9,
              colour = "grey50",
              linewidth = 0.6,
              alpha = 0.6) +
+  geom_vline(xintercept = 0,           # negative delays: Michigan detected the haplotype first
+             linetype = "dotted",
+             colour = "grey50",
+             linewidth = 0.6) +
   theme_bw() +
   theme(
     text = element_text(size = 14),
@@ -72,7 +77,7 @@ geom_hline(yintercept = 0.9,
   )
 g1
 
-#ggsave("figures/Fig3.jpg", g1,width = 5, height=4)
+#save_fig("figures/Fig3.jpg", g1,width = 5, height=4)
 
 
 
@@ -111,6 +116,8 @@ g5 <- plotFunction_2Y(df,  xVar = "season",  yVar1 = "Michigan",
 g5 <- g5+  guides(
   color = guide_legend(title = "Mutation threshold"),
   shape = guide_legend(title = "Sequences used"))
+# the pooled season is labelled 2021-2024 by plotFunction_2Y, relabel to match figure 2
+g5 <- g5 + scale_x_discrete(labels = c("2021-2024" = "2021/2-2024*"))
 g5
 
 
@@ -200,7 +207,7 @@ final_fig <- ggarrange(
 
 print(final_fig)
 
-ggsave("figures/Fig3AB.jpg", final_fig,width = 10, height=6)
+save_fig("figures/Fig3_MichDelays_entropy.jpg", final_fig, width = 10, height=6)
 
 ## poster
 
@@ -245,9 +252,10 @@ g2 <- ggplot(
     expand = expansion(mult = c(0, 0.02))
   ) +
   scale_x_continuous(
-    limits = c(0, 1000),
+    limits = c(min(0, floor(min(cum_df_all$delay)/100)*100), 1000),   # negative delays are shown
     expand = expansion(mult = 0)
   ) +
+  geom_vline(xintercept = 0, linetype = "dotted", colour = "grey50", linewidth = 0.6) +
   
   facet_wrap(~ threshold, ncol = 3, scales = "fixed") +
   
@@ -266,11 +274,12 @@ g2 <- ggplot(
 
 g2
 
-ggsave("figures/SupFigx_delayToMich.jpg", g2,width = 10, height=6)
+save_fig("figures/FigSx_delayToMich.jpg", g2,width = 10, height=6)
 
 
 # poster
 gp <- g1 + theme_minimal(base_size = 18)
 gp
-ggsave("figures/fig3_poster.jpg", gp,width = 7, height=5)
+save_fig("figures/Fig3_MichDelays_entropy_poster.jpg", gp, width = 7, height=5)
 
+fig_finish()

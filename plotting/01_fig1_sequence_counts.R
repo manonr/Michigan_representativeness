@@ -1,31 +1,26 @@
 # ============================================================================
-# plot_fig1_script1_general_plots.R
+# 01_fig1_sequence_counts.R
 # Figure 1: Sequence overview plots. Bar charts of UOM vs non-UOM sequence
 # counts and nested pie charts of state-level distributions per
 # subtype/season.
 #
 # Inputs: HA.*_nextstrain.epi.tsv
-# Outputs: figures/fig1_*.jpg
+# Outputs: figures/Fig1_piCharts_stateCounts_perSubtypeSeason.jpg (and poster version), plus Extra_ plots
 #
 # KNOWN ISSUES:
-#   - Lines ~24-60: large blocks of commented-out code (old approaches)
-#   - Duplicate library() calls for dplyr, ggplot2, ggforce, scales
+#   - [FIXED] old commented-out code and duplicate library() calls removed
 # ============================================================================
 
 # looking at US data
 
 library(lubridate)
-library(ggplot2)
-library(dplyr)
-library(tidyverse)
-library(ggforce)
-library(scales)
-library(dplyr)
-library(ggplot2)
+library(tidyverse)   # includes dplyr, ggplot2, tidyr
 library(ggforce)
 library(scales)
 library(ggpattern)
 library(ggnewscale)
+source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/plot_functions.R")
+fig_start("01_fig1_sequence_counts")
 
 
 setwd("/Users/manonragonnet/OneDrive/Projects/LauringLab/Representativeness/")
@@ -35,46 +30,6 @@ source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/functi
 h1csv <- read.csv("raw_data_Oct1/HA.H1_nextstrain.epi.tsv", sep="\t")
 
 h3csv <- read.csv("raw_data_Oct1/HA.H3_nextstrain.epi.tsv", sep="\t")
-
-#state <- unlist(lapply(h1csv$Isolate_Name, function(x) {
-#  strsplit(x, "/")[[1]][2]}))
-#state[which(state=="Los Angeles County")] <- "California"
-#state[which(state=="Hawaii-TAMC")] <- "Hawaii"
-#state[which(state=="DE")] <- "Delaware"
-#state[which(state=="New York City")] <- "New York"
-#state[which(state=="USA")] <- NA
-#state[which(state=="Human")] <- NA
-
-
-#
-#df <- as.data.frame(table(state)[table(state)>200])
-#df
-#pie(df$Freq, labels = df$state)
-
-
-#h1table <- as.data.frame(table(h1csv$season, h1csv$location))
-#h3table <- as.data.frame(table(h3csv$season, h3csv$location))
-#names(h1table) <- names(h3table) <- c("season","state","Freq")
-#h1table$subtype <- "H1"; h3table$subtype <- "H3"
-#df <- rbind(h1table, h3table)
-
-
-
-# g1 <- ggplot(df, aes(x = season, y = Freq, fill = subtype)) +
-#   geom_bar(stat = "identity", position = position_dodge(width = 0.7), width = 0.6) +
-#   scale_fill_manual(values = c("H1" = "steelblue", "H3" = "darkorange")) +
-#   labs(
-#     x = "Season",
-#     y = "Subtyped cases (fluview)",
-#     fill = "Virus"
-#   ) +
-#   theme_minimal()
-# 
-# g1
-# 
-# ggsave("H3_H1_cases_US_2021-2024.jpg", g1)
-
-
 
 h1csv$subtype <- "H1"; h3csv$subtype <- "H3"
 flu_us <- rbind(h1csv, h3csv)
@@ -121,10 +76,11 @@ g1
 df_counts2 <- df %>%
   dplyr::count(season, UMich)
 
+# saved with the other outputs (the Michigan_data folder used before does not exist here), copy it over if needed elsewhere
 write.csv(df_counts2[df_counts2$UMich=="UOM",], 
-          "/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Michigan_data/Mich_counts.csv", row.names = F)
+          "haplo_stats4/Mich_counts.csv", row.names = F)
 
-ggsave("haplo_stats4/figures/nSeq_UOM_nonUOM.jpg", g1, width=12)
+save_fig("haplo_stats4/figures/Extra_nSeq_UOM_nonUOM.jpg", g1, width=12)
 
 
 
@@ -238,19 +194,13 @@ g2 <- ggplot() +
   )
 g2
 
-ggsave("haplo_stats4/figures/stateCounts.jpg", g2, width = 8, height=6)
+save_fig("haplo_stats4/figures/Extra_stateCounts.jpg", g2, width = 8, height=6)
 
 
 
 ###########
 # and another figre
 
-# install.packages(c("dplyr","ggplot2","ggforce","scales"))
-library(dplyr)
-library(ggplot2)
-library(ggforce)
-library(scales)
-library(tidyr)
 
 # -------------------------
 # PARAMETERS
@@ -316,7 +266,6 @@ pie_df <- facet_counts %>%
 # -------------------------
 # PLOT
 # -------------------------
-pie_df$season[pie_df$season=="2021"] <- "2021/22"
 g3 <- ggplot(pie_df) +
   geom_arc_bar(
     aes(x0 = 0, y0 = 0, r0 = 0, r = r,
@@ -343,7 +292,7 @@ g3 <- ggplot(pie_df) +
 g3
 
 
-ggsave("haplo_stats4/figures/fig1_piCharts_stateCounts_perSubtypeSeason.jpg", g3, width = 10, height=6)
+save_fig("haplo_stats4/figures/Fig1_piCharts_stateCounts_perSubtypeSeason.jpg", g3, width = 10, height=6)
 
 
 g4 <- g3 +
@@ -354,5 +303,7 @@ g4 <- g3 +
      )
 g4
 
-ggsave("haplo_stats4/figures/poster_piCharts_stateCounts_perSubtypeSeason.jpg", g4, width = 14, height=6)
+save_fig("haplo_stats4/figures/Fig1_piCharts_stateCounts_perSubtypeSeason_poster.jpg", g4, width = 14, height=6)
   
+
+fig_finish()

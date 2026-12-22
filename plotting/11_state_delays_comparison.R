@@ -1,10 +1,10 @@
 # ============================================================================
-# plot_state_comparisons.R
+# 11_state_delays_comparison.R
 # Plots cumulative haplotype coverage curves for each US state vs Michigan,
 # faceted by season and subtype.
 #
 # Inputs: haploStats_stateProxyAnalysis_*.csv
-# Outputs: figures/delays_byState.pdf
+# Outputs: figures/Extra_delays_byState.pdf
 # Dependencies: state_analysis_functions.R
 #
 # KNOWN ISSUES:
@@ -19,6 +19,8 @@ library(ggplot2)
 
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/state_analysis_functions.R")
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/functions_pick_strains_functions.R")
+source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/plot_functions.R")
+fig_start("11_state_delays_comparison")
 
 
 
@@ -64,7 +66,7 @@ plot_cum_by_state <- function(dat, st, th, se, state_levels, state_colors) {
     labs(
       title = paste0("Cumulative haplo_prop vs delay — subtype=", st,
                      ", threshold=", th, ", season=", se),
-      x = "Delay (weeks)",
+      x = "Delay (days)",
       y = "Cumulative haplo_prop",
       color = "State (by sequence count)"
     ) +
@@ -85,9 +87,10 @@ plots_tbl <- df_prepped %>%
 print(plots_tbl$plot[[1]])
 
 # Optional: save all to a PDF
-pdf("../figures/delays_byState.pdf", width = 10, height = 6)
-walk(plots_tbl$plot, print)
-dev.off()
+for(i in 1:nrow(plots_tbl)){
+  save_fig(paste0("Extra_delays_byState_", plots_tbl$subtype[i], "_t", plots_tbl$threshold[i], "_", plots_tbl$season[i], ".jpg"),
+           plots_tbl$plot[[i]], width = 10, height = 6)
+}
 
 #---4) AUC comparison analysis
 df_prepped <-df_prepped %>%
@@ -128,3 +131,4 @@ names(df_auc)[1] <- "state"
 
 df_auc <-  merge(df_auc, state_season_counts, by=c("state", "season", "subtype"))
 
+fig_finish()

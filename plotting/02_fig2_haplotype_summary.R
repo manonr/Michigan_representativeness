@@ -1,11 +1,11 @@
 # ============================================================================
-# ms_fig2_plot.R
+# 02_fig2_haplotype_summary.R
 # Figure 2: Haplotype summary composite. 4-panel figure: haplotype length
 # vs threshold, example cumulative proportion curve, p50 and p90 haplotype
 # counts by season.
 #
 # Inputs: bigHaploStatsDF_*.csv, bigResultsDF_*.csv, all_delays.csv (all in haplo_stats4)
-# Outputs: haplo_stats4/figures/figure2.jpg
+# Outputs: haplo_stats4/figures/Fig2_haplotypeSummary.jpg
 #
 # ============================================================================
 
@@ -21,6 +21,7 @@ dir.create("figures/")
 
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/functions_pick_strains_functions.R")
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/plot_functions.R")
+fig_start("02_fig2_haplotype_summary")
 
 # latest bigHaploStatsDF
 statsDFs <- dir()[grep("bigHaploStatsDF_2", dir())]
@@ -35,8 +36,8 @@ csv2 <- bigResults %>% dplyr::rename(season=mySeasons)
 
 df <- merge(csv1, csv2, by=c("subtype", "threshold", "season"))%>%
   filter(as.numeric(threshold)>=0.05)
-df$season[df$season=="2021.2022.2023.2024"] <- "2021-2024"
-season_order <- c("2021", "2022", "2023", "2024", "2021-2024")
+df$season[df$season=="2021.2022.2023.2024"] <- "2021/2-2024*"
+season_order <- c("2021", "2022", "2023", "2024", "2021/2-2024*")
 
 # Ensure 'season' is a factor with the desired order
 df <- df %>%
@@ -161,7 +162,7 @@ Fig2 <- ggdraw() +
                   x = c(0, 0, 0.42, 0.71), y = c(1, 0.45, 1, 1))
 
 
-ggsave( "figures/figure2.jpg", Fig2,width = 10, height=6)
+save_fig("figures/Fig2_haplotypeSummary.jpg", Fig2, width = 11, height=6)   # a little wider than before so the legend is not cut off
 
 
 # poster version
@@ -191,5 +192,6 @@ Fig2p <- (p1 + p2 + g3) +
 
 Fig2p
 
-ggsave( "figures/figure2poster.jpg", Fig2p,width = 13, height=4.5)
+save_fig("figures/Fig2_haplotypeSummary_poster.jpg", Fig2p, width = 13, height=4.5)
 
+fig_finish()

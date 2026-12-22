@@ -1,10 +1,10 @@
 # ============================================================================
-# plot_state_proxies.R
-# Plots state-level proxy analysis: scatter/bar plots of state AUC vs
-# number of sequences, heatmaps, and Michigan-replicate comparison plots.
+# 12_state_cumulative_haplotype_proportion.R
+# Cumulative haplotype proportion against detection delay for every state,
+# one panel per season, one page per subtype.
 #
-# Inputs: haploStats_stateProxyAnalysis_*.csv, state_metrics.csv
-# Outputs: figures/state_*.jpg
+# Inputs: haploStats_stateProxyAnalysis_*.csv
+# Outputs: figures/Extra_cumHaploProp_byDelay_bySubtype.pdf
 # Dependencies: state_analysis_functions.R
 # ============================================================================
 
@@ -15,6 +15,8 @@ library(viridisLite)  # for a nice continuous palette
 library(scales)
 
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/state_analysis_functions.R")
+source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/plot_functions.R")
+fig_start("12_state_cumulative_haplotype_proportion")
 
 
 
@@ -59,6 +61,8 @@ plots_by_subtype <- map(subtypes, ~ {
 
 plots_by_subtype[[1]]
 
-pdf("../figures/cum_haploprop_by_delay_panelled_by_subtype.pdf", width = 16, height = 12)
-walk(plots_by_subtype, print)
-dev.off()
+for(i in seq_along(subtypes)){
+  save_fig(paste0("Extra_cumHaploProp_byDelay_", subtypes[i], ".jpg"), plots_by_subtype[[i]], width = 16, height = 12)
+}
+
+fig_finish()

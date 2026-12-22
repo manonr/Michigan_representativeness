@@ -37,7 +37,7 @@ R scripts for analysing the representativeness of influenza hemagglutinin (HA) h
 
 ## Pipeline overview
 
-0. **Threshold choice** (`script0`): Computes the empirical frequency of non-dominant amino acids at every HA site, per subtype and season, to show where the candidate thresholds fall in the real distribution. The main analysis uses a threshold of 0.05.
+0. **Threshold choice** (`script0`): Computes the empirical frequency of non-dominant amino acids at every HA site, per subtype and season, to show where the candidate thresholds fall in the real distribution. The main analysis uses a threshold of 0.05. Sensitivity analyses use 0.01, 0.025, 0.1, 0.15 and 0.2 (set in `script0`, `script1`, `script5`, `script6`, `script7`, `script9` and `phylosamp.R`).
 
 1. **Sequence processing** (`script1`): Reads influenza HA sequences, identifies high-frequency mutation sites, and extracts amino-acid haplotypes for UOM and the rest of the US. Computes Shannon entropy and builds ranked haplotype frequency tables per subtype, threshold, and season.
 
@@ -85,17 +85,30 @@ For H1, the pooled "2021.2022.2023.2024" runs leave out 2021 (only 82 sequences)
 
 ## Figures
 
-The scripts in `plotting/` read the pipeline outputs and write figures to a `figures/` folder inside the folder they read from (`haplo_stats4/figures/` for the main analysis).
+The scripts in `plotting/` are numbered in the order of the manuscript. They read the pipeline outputs and write figures to `haplo_stats4/figures/`. Every script that makes figures (including `script0`, `script4`, `script9`, `phylosamp.R` and `additional_plots.R`) calls `fig_start("<script name>")` at the top, `save_fig()` for each figure and `fig_finish()` at the end (all defined in `plot_functions.R`). Each figure is saved as a 300-dpi jpg in its own subfolder, `haplo_stats4/figures/<script name>/`, and one pdf with all the figures of that script (one per page) is written to `haplo_stats4/figures/<script name>.pdf`. The folder is set once, by `fig_root` in `plot_functions.R`.
 
-- `ms_fig2_plot.R`: Figure 2 (haplotype length, example cumulative curve, number of haplotypes covering 50% and 90% of isolates).
-- `ms_fig3_MichDelays_entropy.R`: Figure 3 (Michigan detection delays and entropy) and its supplementary versions.
-- `ms_fig4_Forest_plots.R`: Figure 4 (forest plots from the `script4` models).
-- `plot_fig1_script1_general_plots.R`: Figure 1 (sequence counts per state, season and subtype).
-- `plot_script2_representativeness_combined.R`, `plot_script5_plot_delays_combined.R`: summary and delay plots for the main analysis, or the epitope analysis if `analysis_type` is set to `"epitope"`.
-- `plot_script4_plot_effects_downsampling.R`: downsampling figures (`script5` outputs).
-- `plot_state_comparisons.R`, `plot_state_proxies.R`, `plot_script7b_stateAUC.R`: state comparison figures (`script7` and `script8` outputs).
-- `plot_sequence_source_mich_nonMich.R`: sequence counts by source (UOM versus other).
-- `FigS1_detectionDelayMich.R`, `SupTables.R`: supplementary figure and table.
+| Script | Figure | Needs |
+|---|---|---|
+| `01_fig1_sequence_counts.R` | Figure 1: sequence counts per state, season and subtype | raw Nextstrain tables |
+| `02_fig2_haplotype_summary.R` | Figure 2: haplotype length, example cumulative curve, haplotypes covering 50% and 90% of isolates | `script1`, `script3`, `script4` |
+| `03_fig3_michigan_delays_entropy.R` | Figure 3: Michigan detection delays and entropy (and supplementary versions) | `script1`, `script4` |
+| `04_fig4_downsampling.R` | Figure 4: effect of downsampling | `script5` |
+| `05_fig5_state_AUC.R` | Figure 5: AUC per state | `script8` |
+| `06_figS1_detection_delay_michigan.R` | Supplementary Figure 1: delay to detection in Michigan | `script4` |
+| `07_supTables.R` | Supplementary table of delay summary statistics (`TableSx_delaySummaryStats.csv`) | `script4` |
+
+The rarefaction figure and tables (`FigS2_rarefaction_states.jpg`, `TableS2_...csv` and `TableS3_...csv`) are written by `script9`.
+
+Output files are named in one way across all scripts:
+- `Fig<number>_<description>.jpg` for main figures, with `_poster` added for poster versions and `Fig4A`, `Fig4B` for single panels.
+- `FigS<number>_<description>` and `TableS<number>_<description>` for supplementary figures and tables (`x` in place of the number while it is undecided).
+- `Extra_<description>` for plots that are not in the manuscript. The epitope analysis adds `epitope_` after `Extra_`.
+
+Additional plots that are not in the main manuscript figures:
+- `08_forest_plots_regression.R`: forest plots from the `script4` regression models.
+- `09_summary_plots_main_or_epitope.R` and `10_delay_plots_main_or_epitope.R`: summary and delay plots for the main analysis, or the epitope analysis if `analysis_type` is set to `"epitope"`.
+- `11_state_delays_comparison.R` and `12_state_cumulative_haplotype_proportion.R`: state comparison plots (`script7` and `script8` outputs).
+- `13_sequence_source_uom_vs_other.R`: sequence counts by source (UOM versus other).
 
 ## Dependencies
 

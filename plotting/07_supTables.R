@@ -1,13 +1,13 @@
 # ============================================================================
-# SupTables.R
+# 07_supTables.R
 # Supplementary Table: Delay summary statistics. Mean, SD, SE, and 95% CI
 # of detection delays grouped by subtype, season, and threshold.
 #
 # Inputs: all_delays.csv
-# Outputs: figures/SupTable2.csv
+# Outputs: figures/TableSx_delaySummaryStats.csv
 #
 # KNOWN ISSUES:
-#   - [FIXED] Output filename was SupTable2tst.csv → renamed to SupTable2.csv
+#   - [FIXED] Output filename was SupTable2tst.csv → renamed (now TableSx_delaySummaryStats.csv)
 # ============================================================================
 
 # supplementary tables
@@ -40,4 +40,4 @@ stats_table <- csv %>%
 
 
 
-write.csv(stats_table,"figures/SupTable2.csv", row.names = F) #claude-fixed-error: was SupTable2tst.csv (test name)
+write.csv(stats_table,"figures/TableSx_delaySummaryStats.csv", row.names = F) #claude-fixed-error: was SupTable2tst.csv (test name)

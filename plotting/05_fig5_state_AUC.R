@@ -1,11 +1,11 @@
 # =============================================================================
-# plot_script7b_stateAUC.R
+# 05_fig5_state_AUC.R
 #
-# Plots state-level AUC comparison: each state's observed cumulative haplotype
+# Figure 5: state-level AUC comparison: each state's observed cumulative haplotype
 # coverage AUC vs. the mean AUC from Michigan-sized random replicates, with
 # 95% CIs. Also produces a simple faceted AUC vs nSeq scatter.
 #
-# Reads CSVs produced by script7b_stateAUC_analysis.R:
+# Reads CSVs produced by script8_stateAUC_analysis.R:
 #   - plot_state_AUCs.csv
 #   - plot_state_AUCs_CIs.csv
 #
@@ -15,6 +15,8 @@
 library(dplyr)
 library(tidyr)
 library(ggplot2)
+source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/plot_functions.R")
+fig_start("05_fig5_state_AUC")
 
 source("/Users/manonragonnet/Documents/GitHub/Michigan_representativeness/state_analysis_functions.R")
 
@@ -86,4 +88,6 @@ p <- ggplot() +
 
 p
 
-ggsave("../../figures/AUCperState.jpg", width = 13, height=8)
+save_fig("../../figures/Fig5_AUCperState.jpg", p, width = 13, height=8)
+
+fig_finish()
