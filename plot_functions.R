@@ -39,8 +39,11 @@ save_fig <- function(filename, plot = ggplot2::last_plot(), width = NA, height =
 fig_finish <- function(width = 13, height = 9){
   if(length(fig_list) == 0){return(invisible(NULL))}
   pdf(file.path(fig_root, paste0(fig_script, ".pdf")), width = width, height = height)
-  for(p in fig_list){
-    print(p)
+  for(i in seq_along(fig_list)){
+    # the figure name (= the jpg file name) is added as a caption on each page, so every page says which figure it is
+    # (the jpgs themselves are not changed)
+    pCap <- tryCatch(fig_list[[i]] + ggplot2::labs(caption = names(fig_list)[i]), error = function(e){fig_list[[i]]})
+    print(pCap)
   }
   dev.off()
   cat("[fig_finish]", length(fig_list), "figures ->", file.path(fig_root, paste0(fig_script, ".pdf")), "\n")

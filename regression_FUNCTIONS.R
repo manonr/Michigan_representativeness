@@ -190,10 +190,13 @@ fit_delay_models <- function(df_scaled, threshold,
                              out_dir_models, out_dir_figs,
                              predictors) {
   
-  # Only those with observed delay
+  # haplo_days_to_extinction is not used in the delay models: the diagnostics flagged it as the predictor driving
+  # the heteroscedastic residuals and the difference with the robust fit (it is still used in the detected models)
+  predictors <- setdiff(predictors, "haplo_days_to_extinction")
+
+  # Only those with observed delay (negative delays, where Michigan detected the haplotype first, are kept)
   model_df <- df_scaled %>%
     filter(!is.na(delay)) %>%
-    filter(delay > 0) %>%                 # you had this
     select(all_of(c("delay", predictors))) %>%
     filter(complete.cases(.))
   
@@ -228,7 +231,7 @@ fit_delay_models <- function(df_scaled, threshold,
   
   # State-only delay model
   state_df <- df_scaled %>%
-    filter(!is.na(delay), delay > 0) %>%
+    filter(!is.na(delay)) %>%
     select(delay, firstState) %>%
     filter(complete.cases(.))
   
@@ -257,3 +260,147 @@ fit_delay_models <- function(df_scaled, threshold,
   )
 }
 
+
+
+########################################################################
+# Model diagnostics: one row per model, with a "flags" column listing the problems
+# needs the packages: car, logistf, lmtest, MASS (detectseparation is optional)
+########################################################################
+
+safe_max <- function(x){
+  if(length(x) == 0 || all(is.na(x))){return(NA_real_)}
+  max(x, na.rm = TRUE)
+}
+
+# largest variance inflation factor (GVIF^(1/(2*Df)) squared, so it is comparable to a normal VIF)
+get_max_vif <- function(model){
+  tryCatch({
+    v <- car::vif(model)
+    if(is.matrix(v)){v <- v[, "GVIF^(1/(2*Df))"]^2}
+    max(v)
+  }, error = function(e){NA_real_})   # error when the model has a single predictor
+}
+
+# binomial models (detected / not detected)
+diagnose_binomial <- function(model, threshold, label){
+  mf <- model.frame(model)
+  y <- model.response(mf)
+  n <- length(y)
+  nEvents <- sum(y == 1)
+  nNonEvents <- sum(y == 0)
+  nPred <- length(coef(model)) - 1             # coefficients, without the intercept
+  epv <- min(nEvents, nNonEvents) / max(nPred, 1)   # events per variable
+  coefs <- summary(model)$coefficients[-1, , drop = FALSE]
+  maxCoef <- safe_max(abs(coefs[, "Estimate"]))
+  maxSE <- safe_max(coefs[, "Std. Error"])
+  fittedExtreme <- any(fitted(model) < 1e-8 | fitted(model) > 1 - 1e-8)
+
+  # complete or quasi-complete separation
+  # (optional: needs the detectseparation package, which needs lpSolveAPI; NA if it is not installed)
+  separation <- NA
+  if(requireNamespace("detectseparation", quietly = TRUE)){
+    separation <- tryCatch({
+      sep <- glm(formula(model), data = mf, family = binomial(), method = detectseparation::detect_separation)
+      isTRUE(sep$outcome)
+    }, error = function(e){NA})
+  }
+
+  # Firth penalised regression: how different are the coefficients?
+  firthDiff <- tryCatch({
+    fFit <- logistf::logistf(formula(model), data = mf)
+    common <- intersect(names(coef(model)), names(coef(fFit)))
+    common <- common[common != "(Intercept)"]
+    safe_max(abs(coef(model)[common] - coef(fFit)[common]))
+  }, error = function(e){NA_real_})
+
+  maxVIF <- get_max_vif(model)
+
+  flags <- c(
+    if(epv < 10) "low events per variable",
+    if(!model$converged) "not converged",
+    if(fittedExtreme) "fitted probabilities 0 or 1",
+    if(isTRUE(separation)) "separation",
+    if(!is.na(maxCoef) && maxCoef > 10) "very large coefficient",
+    if(!is.na(maxSE) && maxSE > 10) "very large standard error",
+    if(!is.na(maxVIF) && maxVIF > 5) "high VIF",
+    if(!is.na(firthDiff) && firthDiff > 1) "Firth estimates differ")
+
+  data.frame(threshold = threshold, model = label, type = "binomial", n = n,
+             n_events = nEvents, n_non_events = nNonEvents, n_predictors = nPred, events_per_variable = round(epv, 1),
+             converged = model$converged, fitted_probs_extreme = fittedExtreme, separation = separation,
+             max_abs_coef = round(maxCoef, 2), max_se = round(maxSE, 2), max_vif = round(maxVIF, 2),
+             firth_max_coef_diff = round(firthDiff, 2),
+             n_influential = NA, max_cooks = NA, shapiro_p = NA, skew_resid = NA, bp_p = NA, robust_max_diff = NA, robust_diff_predictor = NA,
+             predictors = paste(attr(terms(model), "term.labels"), collapse = ", "),
+             flags = paste(flags, collapse = "; "), row.names = NULL)
+}
+
+# gaussian models (delay)
+diagnose_gaussian <- function(model, threshold, label){
+  mf <- model.frame(model)
+  n <- nrow(mf)
+  nPred <- length(coef(model)) - 1
+  lmFit <- lm(formula(model), data = mf)      # lm version, for the lm-only tests
+  r <- residuals(lmFit)
+  skew <- mean((r - mean(r))^3) / sd(r)^3
+  shapiroP <- tryCatch(shapiro.test(if(length(r) > 5000){sample(r, 5000)} else {r})$p.value, error = function(e){NA_real_})
+  bpP <- tryCatch(lmtest::bptest(lmFit)$p.value, error = function(e){NA_real_})
+  cooks <- cooks.distance(lmFit)
+  nInfluential <- sum(cooks > 4 / n, na.rm = TRUE)
+  maxCooks <- safe_max(cooks)
+  maxVIF <- get_max_vif(lmFit)
+
+  # robust regression: how far do the coefficients move, in standard errors of the lm fit?
+  robustDiffs <- tryCatch({
+    rFit <- MASS::rlm(formula(lmFit), data = mf)
+    se <- summary(lmFit)$coefficients[, "Std. Error"]
+    common <- setdiff(intersect(names(coef(lmFit)), names(coef(rFit))), "(Intercept)")
+    abs(coef(lmFit)[common] - coef(rFit)[common]) / se[common]
+  }, error = function(e){NULL})
+  robustDiff <- if(is.null(robustDiffs)){NA_real_} else {safe_max(robustDiffs)}
+  robustPredictor <- if(is.null(robustDiffs)){NA} else {names(robustDiffs)[which.max(robustDiffs)]}   # coefficient that moves most
+
+  flags <- c(
+    if(n / max(nPred, 1) < 10) "fewer than 10 observations per predictor",
+    if(!is.na(shapiroP) && shapiroP < 0.001 && abs(skew) > 1) "skewed non-normal residuals",
+    if(!is.na(bpP) && bpP < 0.01) "heteroscedastic residuals",
+    if(!is.na(maxCooks) && maxCooks > 1) "influential point (Cook's distance > 1)",
+    if(!is.na(maxVIF) && maxVIF > 5) "high VIF",
+    if(!is.na(robustDiff) && robustDiff > 1) "robust regression differs")
+
+  data.frame(threshold = threshold, model = label, type = "gaussian", n = n,
+             n_events = NA, n_non_events = NA, n_predictors = nPred, events_per_variable = NA,
+             converged = model$converged, fitted_probs_extreme = NA, separation = NA,
+             max_abs_coef = round(safe_max(abs(coef(model)[-1])), 2), max_se = NA, max_vif = round(maxVIF, 2),
+             firth_max_coef_diff = NA,
+             n_influential = nInfluential, max_cooks = round(maxCooks, 3), shapiro_p = signif(shapiroP, 3),
+             skew_resid = round(skew, 2), bp_p = signif(bpP, 3), robust_max_diff = round(robustDiff, 2),
+             robust_diff_predictor = robustPredictor,
+             predictors = paste(attr(terms(model), "term.labels"), collapse = ", "),
+             flags = paste(flags, collapse = "; "), row.names = NULL)
+}
+
+# residuals vs fitted and normal Q-Q plot of a gaussian model (saved for flagged models)
+plot_gaussian_diagnostics <- function(model, title){
+  mf <- model.frame(model)
+  r <- residuals(model)
+  f <- fitted(model)
+  qq <- qqnorm(r, plot.it = FALSE)
+  plotDF <- rbind(
+    data.frame(panel = "Residuals vs fitted", x = f, y = r),
+    data.frame(panel = "Normal Q-Q", x = qq$x, y = qq$y))
+  # residuals against each numeric predictor (a funnel or a few extreme points shows which predictor is the problem)
+  for(v in setdiff(names(mf)[-1], "(weights)")){
+    if(is.numeric(mf[[v]])){
+      plotDF <- rbind(plotDF, data.frame(panel = paste("Residuals vs", v), x = mf[[v]], y = r))
+    }
+  }
+  plotDF$panel <- factor(plotDF$panel, levels = unique(plotDF$panel))
+  ggplot(plotDF, aes(x = x, y = y)) +
+    geom_point(alpha = 0.5) +
+    geom_smooth(data = plotDF[plotDF$panel != "Normal Q-Q",], method = "loess", se = FALSE, colour = "firebrick") +
+    facet_wrap(~panel, scales = "free") +
+    labs(x = NULL, y = "Residual", title = title) +
+    theme_minimal(base_size = 12) +
+    theme(strip.text = element_text(size = 8))
+}

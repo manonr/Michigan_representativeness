@@ -78,6 +78,7 @@ predictors_detected <- c(
 predictors_delay <- predictors_detected
 
 all_results <- list()
+diag_list <- list()   # model diagnostics, one row per model
 
 for (thr in thresholds) {
   message("Threshold: ", thr)
@@ -111,6 +112,24 @@ for (thr in thresholds) {
     predictors = predictors_delay
   )
   
+  # diagnostics of the four models at this threshold (flagged delay models also get residual plots)
+  if(!is.null(det_res)){
+    diag_list[[length(diag_list) + 1]] <- tryCatch(diagnose_binomial(det_res$modelB1, thr, "detected_full"), error = function(e){message("diagnostics failed: ", conditionMessage(e)); NULL})
+    diag_list[[length(diag_list) + 1]] <- tryCatch(diagnose_binomial(det_res$modelB4, thr, "detected_stateOnly"), error = function(e){message("diagnostics failed: ", conditionMessage(e)); NULL})
+  }
+  if(!is.null(del_res)){
+    for(m in c("model1C", "model3C")){
+      dRow <- tryCatch(diagnose_gaussian(del_res[[m]], thr, ifelse(m == "model1C", "delay_full", "delay_stateOnly")),
+                       error = function(e){message("diagnostics failed: ", conditionMessage(e)); NULL})
+      if(is.null(dRow)){ next }
+      diag_list[[length(diag_list) + 1]] <- dRow
+      if(dRow$flags != ""){
+        save_fig(paste0("Extra_diagnostics_", dRow$model, "_t", thr, ".jpg"),
+                 plot_gaussian_diagnostics(del_res[[m]], paste(dRow$model, "threshold", thr)), width = 13, height = 9)
+      }
+    }
+  }
+
   thr_key <- str_replace_all(as.character(thr), "\\.", "p")  # "0.005" -> "0p005"
   all_results[[thr_key]] <- list(
     summary = out_sum,
@@ -121,6 +140,11 @@ for (thr in thresholds) {
 }
 
 
+
+# ---- model diagnostics table ----
+diagnostics <- do.call(rbind, diag_list)
+write.csv(diagnostics, file.path(out_dir_models, "model_diagnostics.csv"), row.names = FALSE)
+print(diagnostics[diagnostics$flags != "", c("threshold", "model", "n", "events_per_variable", "flags")])
 
 combine_model_csvs <- function(
     folder = "/Users/manonragonnet/Library/CloudStorage/OneDrive-Personal/Projects/LauringLab/Representativeness/haplo_stats4/detectionDelay_regModels",
